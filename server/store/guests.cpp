@@ -10,8 +10,113 @@
 #include "store/operations.hpp"
 #include "store/transient.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <fstream>
 #include <limits>
 #include <map>
+
+namespace {
+constexpr const char* kRiftStarterFile = "data/local/rift-starter.json";
+constexpr const char* kRiftShieldFile = "data/local/rift-shield.txt";
+constexpr const char* kRiftConfigFile = "data/local/rift-config.json";
+void ensure_rift_config_loaded(florr::store::TransientStore& mem) {
+  if (mem.starting_config_loaded) return;
+  mem.starting_config_loaded = true;
+  try {
+    const auto path = std::filesystem::path(kRiftConfigFile);
+    if (!std::filesystem::is_regular_file(path)) return;
+    const auto json = florr::core::load_json(path, 4096);
+    if (!json.is_object()) return;
+    if (const auto* m = json.find("startMinutes"); m && m->is_number()) {
+      const double v = m->as_number();
+      if (std::isfinite(v) && v >= 1.0 && v <= 60.0) mem.starting_minutes = v;
+    }
+    if (const auto* b = json.find("startBiome"); b && b->is_string()) {
+      if (b->as_string().starts_with("br/")) mem.starting_biome = b->as_string();
+    }
+    if (const auto* im = json.find("spawnImmunitySeconds"); im && im->is_number()) {
+      const double v = im->as_number();
+      if (std::isfinite(v) && v >= 0.0 && v <= 600.0) mem.starting_immunity = v;
+    }
+  } catch (...) {}
+}
+void ensure_rift_shield_loaded(florr::store::TransientStore& mem) {
+  if (mem.starting_shield_loaded) return;
+  mem.starting_shield_loaded = true;
+  try {
+    const auto path = std::filesystem::path(kRiftShieldFile);
+    if (!std::filesystem::is_regular_file(path)) return;
+    std::ifstream in(path);
+    double v = 0.0;
+    if (in >> v && std::isfinite(v) && v >= 0.0 && v <= 1000000.0) {
+      mem.starting_shield = v;
+    }
+  } catch (...) {}
+}
+bool build_rift_loadout(const std::vector<florr::store::EquipmentEntry>& items,
+                        int& out_highest, std::uint32_t& out_slots,
+                        std::map<florr::store::TransientStore::Item, std::int64_t>& out_inv,
+                        std::map<std::uint32_t, florr::store::EquipmentEntry>& out_eq) {
+  int max_rarity = 0;
+  for (const auto& item : items) {
+    if (item.type == 0) continue;
+    if (item.type > florr::store::limits::maximum_petal_type || item.rarity < 0 ||
+        item.rarity > florr::store::limits::maximum_rarity || item.slot >= 20) {
+      return false;
+    }
+    max_rarity = std::max(max_rarity, item.rarity);
+  }
+  const auto slots = static_cast<std::uint32_t>(std::clamp(5 + max_rarity, 5, 10));
+  std::map<florr::store::TransientStore::Item, std::int64_t> next_inv;
+  std::map<std::uint32_t, florr::store::EquipmentEntry> next_eq;
+  for (const auto& item : items) {
+    if (item.type == 0) continue;
+    const auto pos = item.slot < 10 ? item.slot : (item.slot - 10);
+    if (pos >= slots) return false;
+    const auto real_slot = item.slot < 10 ? item.slot : (slots + pos);
+    next_eq[real_slot] = {real_slot, item.type, item.rarity};
+  }
+  for (const auto& [slot, item] : next_eq) {
+    (void)slot;
+    ++next_inv[{item.type, item.rarity}];
+  }
+  out_highest = max_rarity;
+  out_slots = slots;
+  out_inv = std::move(next_inv);
+  out_eq = std::move(next_eq);
+  return true;
+}
+void ensure_rift_starter_loaded(florr::store::TransientStore& mem) {
+  if (mem.starting_loaded) return;
+  mem.starting_loaded = true;
+  try {
+    const auto path = std::filesystem::path(kRiftStarterFile);
+    if (!std::filesystem::is_regular_file(path)) return;
+    const auto json = florr::core::load_json(path, 65536);
+    if (!json.is_array()) return;
+    std::vector<florr::store::EquipmentEntry> parsed;
+    for (const auto& entry : json.items()) {
+      if (!entry.is_object()) continue;
+      const auto* s = entry.find("slot");
+      const auto* t = entry.find("type");
+      const auto* r = entry.find("rarity");
+      if (!s || !t || !r || !s->is_number() || !t->is_number() || !r->is_number()) continue;
+      parsed.push_back({static_cast<std::uint32_t>(s->as_integer()),
+                        static_cast<std::uint32_t>(t->as_integer()),
+                        static_cast<int>(r->as_integer())});
+    }
+    int hi = 0; std::uint32_t sl = 5;
+    std::map<florr::store::TransientStore::Item, std::int64_t> inv;
+    std::map<std::uint32_t, florr::store::EquipmentEntry> eq;
+    if (build_rift_loadout(parsed, hi, sl, inv, eq)) {
+      mem.starting_highest = hi;
+      mem.starting_inventory = std::move(inv);
+      mem.starting_equipment = std::move(eq);
+    }
+  } catch (...) {}
+}
+}  // namespace
 
 namespace florr::store {
 std::string public_account_id(std::string_view token) {
@@ -218,7 +323,7 @@ static std::string login_account(sqlite3* db, const std::string& token) {
 
 Guest Guests::identify(const std::string& token) {
   std::lock_guard lock(mutex_);
-  if (memory_) return memory_->identify(token);
+  if (memory_) { ensure_rift_starter_loaded(*memory_); return memory_->identify(token); }
   if (bounded_text(token, limits::token_bytes)) {
     const auto account = login_account(db_, token);
     if (!account.empty()) {
@@ -690,6 +795,155 @@ EconomyResult Guests::death_drop(const std::string& token, const std::string& ke
   }
   return TransientStore::commit(*account, *operations_, token, key, std::move(fingerprint),
                                 static_cast<std::uint32_t>(items.size()));
+}
+
+bool Guests::rift_set_loadout(const std::string& token,
+                             const std::vector<EquipmentEntry>& items) {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return false;
+  auto* account = memory_->find(token);
+  if (!account) return false;
+  int max_rarity = 0;
+  for (const auto& item : items) {
+    if (item.type == 0) continue;
+    if (item.type > limits::maximum_petal_type || item.rarity < 0 ||
+        item.rarity > limits::maximum_rarity || item.slot >= 20) {
+      return false;
+    }
+    max_rarity = std::max(max_rarity, item.rarity);
+  }
+  const auto slots = static_cast<std::uint32_t>(std::clamp(5 + max_rarity, 5, 10));
+  std::map<TransientStore::Item, std::int64_t> next_inv;
+  std::map<std::uint32_t, EquipmentEntry> next_eq;
+  for (const auto& item : items) {
+    if (item.type == 0) continue;
+    const auto pos = item.slot < 10 ? item.slot : (item.slot - 10);
+    if (pos >= slots) return false;
+    const auto real_slot = item.slot < 10 ? item.slot : (slots + pos);
+    next_eq[real_slot] = {real_slot, item.type, item.rarity};
+  }
+  for (const auto& [slot, item] : next_eq) {
+    (void)slot;
+    ++next_inv[{item.type, item.rarity}];
+  }
+  std::lock_guard guard(operations_->mutex);
+  account->highest = max_rarity;
+  account->inventory = std::move(next_inv);
+  account->equipment = std::move(next_eq);
+  ++account->version;
+  return true;
+}
+
+bool Guests::rift_set_starting_loadout(const std::vector<EquipmentEntry>& items) {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return false;
+  int hi = 0; std::uint32_t slots = 5;
+  std::map<TransientStore::Item, std::int64_t> inv;
+  std::map<std::uint32_t, EquipmentEntry> eq;
+  if (!build_rift_loadout(items, hi, slots, inv, eq)) return false;
+  memory_->starting_loaded = true;
+  memory_->starting_highest = hi;
+  memory_->starting_inventory = std::move(inv);
+  memory_->starting_equipment = std::move(eq);
+  try {
+    std::filesystem::create_directories("data/local");
+    std::ofstream out(kRiftStarterFile, std::ios::trunc);
+    out << "[";
+    bool first = true;
+    for (const auto& [slot, item] : memory_->starting_equipment) {
+      if (!first) out << ",";
+      first = false;
+      const auto ui_slot = slot < slots ? slot : (10u + (slot - slots));
+      out << "{\"slot\":" << ui_slot << ",\"type\":" << item.type
+          << ",\"rarity\":" << item.rarity << "}";
+    }
+    out << "]\n";
+  } catch (...) {}
+  return true;
+}
+std::pair<std::uint32_t, std::vector<EquipmentEntry>>
+Guests::rift_starting_loadout() const {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return {5, {}};
+  ensure_rift_starter_loaded(*memory_);
+  const auto slots = static_cast<std::uint32_t>(std::clamp(5 + memory_->starting_highest, 5, 10));
+  std::vector<EquipmentEntry> out;
+  for (const auto& [slot, item] : memory_->starting_equipment) {
+    (void)slot;
+    out.push_back(item);
+  }
+  return {slots, out};
+}
+
+double Guests::rift_starting_shield() const {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return 0.0;
+  ensure_rift_shield_loaded(*memory_);
+  return memory_->starting_shield;
+}
+bool Guests::rift_set_starting_shield(double value) {
+  if (!std::isfinite(value) || value < 0.0 || value > 1000000.0) return false;
+  std::lock_guard lock(mutex_);
+  if (!memory_) return false;
+  memory_->starting_shield_loaded = true;
+  memory_->starting_shield = value;
+  try {
+    std::filesystem::create_directories("data/local");
+    std::ofstream out(kRiftShieldFile, std::ios::trunc);
+    out << value << "\n";
+  } catch (...) {}
+  return true;
+}
+
+std::pair<double, std::string> Guests::rift_starting_config() const {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return {60.0, "br/main"};
+  ensure_rift_config_loaded(*memory_);
+  return {memory_->starting_minutes, memory_->starting_biome};
+}
+bool Guests::rift_set_starting_config(std::optional<double> minutes,
+                                      const std::optional<std::string>& biome) {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return false;
+  ensure_rift_config_loaded(*memory_);
+  if (minutes) {
+    if (!std::isfinite(*minutes) || *minutes < 1.0 || *minutes > 60.0) return false;
+    memory_->starting_minutes = *minutes;
+  }
+  if (biome) {
+    if (!biome->starts_with("br/")) return false;
+    memory_->starting_biome = *biome;
+  }
+  try {
+    std::filesystem::create_directories("data/local");
+    std::ofstream out(kRiftConfigFile, std::ios::trunc);
+    out << "{\"startMinutes\":" << memory_->starting_minutes
+        << ",\"startBiome\":" << core::quote_json(memory_->starting_biome)
+        << ",\"spawnImmunitySeconds\":" << memory_->starting_immunity << "}\n";
+  } catch (...) {}
+  return true;
+}
+
+double Guests::rift_starting_immunity() const {
+  std::lock_guard lock(mutex_);
+  if (!memory_) return 30.0;
+  ensure_rift_config_loaded(*memory_);
+  return memory_->starting_immunity;
+}
+bool Guests::rift_set_starting_immunity(double seconds) {
+  if (!std::isfinite(seconds) || seconds < 0.0 || seconds > 600.0) return false;
+  std::lock_guard lock(mutex_);
+  if (!memory_) return false;
+  ensure_rift_config_loaded(*memory_);
+  memory_->starting_immunity = seconds;
+  try {
+    std::filesystem::create_directories("data/local");
+    std::ofstream out(kRiftConfigFile, std::ios::trunc);
+    out << "{\"startMinutes\":" << memory_->starting_minutes
+        << ",\"startBiome\":" << core::quote_json(memory_->starting_biome)
+        << ",\"spawnImmunitySeconds\":" << memory_->starting_immunity << "}\n";
+  } catch (...) {}
+  return true;
 }
 
 }  // namespace florr::store

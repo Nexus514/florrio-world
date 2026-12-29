@@ -2705,6 +2705,7 @@
     let presetsLastFetchAt = 0;
 
     const syncPreferences = async (force = false) => {
+      if (window.__worldPolicy?.rift) return;
       const token = readToken();
       if (!token) return;
       const now = performance.now();
@@ -2735,6 +2736,7 @@
     };
 
     const updatePreferences = async (patch) => {
+      if (window.__worldPolicy?.rift) return;
       const token = readToken();
       if (!token) return;
       if (typeof patch.autoSwitchTalents === 'boolean') {
@@ -2785,6 +2787,7 @@
     };
 
     const syncTalentPresets = async (force = false) => {
+      if (window.__worldPolicy?.rift) return;
       const token = readToken();
       if (!token) return;
       const now = performance.now();

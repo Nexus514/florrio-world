@@ -168,7 +168,8 @@ void WorldInstance::apply_fixture(fixtures::Kind kind) {
   } else if (kind == fixtures::Kind::disabled_bandage) {
     for (const auto& [account, player] : players_.records()) {
       if (const auto locked = locked_bandage_slot(account)) {
-        psionic_slots_[player.life] = DisabledSlot{*locked, elapsed_ + 3};
+        // LOCAL: stackable psionic disabled slots
+        psionic_slots_[player.life] = {DisabledSlot{*locked, elapsed_ + 3}};
       }
     }
   } else if (kind == fixtures::Kind::disabled_petals) {

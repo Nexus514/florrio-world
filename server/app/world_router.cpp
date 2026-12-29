@@ -544,6 +544,37 @@ bool WorldRouter::rift_destination(core::AccountId account, core::ConnectionId c
   target->enqueue_join(account, connection);
   return true;
 }
+bool WorldRouter::rift_move(core::AccountId account, core::ConnectionId connection,
+                            const std::string& map_id) {
+  if (stepping_ || !primary_.map().map_id().starts_with("br/") ||
+      !map_id.starts_with("br/")) {
+    return false;
+  }
+  auto* target = ensure_world(map_id);
+  if (!target) return false;
+  auto* source = world_for(account);
+  if (source == target) return true;
+  confirm_projection(account, *source);
+  if (const auto snapshot = source->rift_transfer_snapshot(account)) {
+    auto dest = target->available_mark_spawn(account);
+    if (!dest) dest = target->available_transfer_point(account, target->spawn_point());
+    if (dest && source->detach_transfer(account, snapshot->life)) {
+      if (target->accept_transfer(*snapshot, *dest)) {
+        remember(account, *target);
+        return true;
+      }
+      if (const auto back = source->available_transfer_point(account, snapshot->position)) {
+        (void)source->accept_transfer(*snapshot, *back);
+      }
+      return false;
+    }
+  }
+  source->expire_account(account);
+  target->expire_account(account);
+  remember(account, *target);
+  target->enqueue_join(account, connection);
+  return true;
+}
 world::WorldInstance* WorldRouter::find_world(std::string_view map) const {
   const auto found = worlds_.find(std::string(map));
   return found == worlds_.end() ? nullptr : found->second;
@@ -865,7 +896,9 @@ TransferOperation WorldRouter::transfer_to(core::AccountId account,
   if (!bypass_hel_lock && destination != "hel" && hel_locked(account)) {
     return reject(TransferReason::hel_locked);
   }
-  const auto snapshot = source->transfer_snapshot(account);
+  const auto snapshot = source->map().map_id().starts_with("br/")
+      ? source->rift_transfer_snapshot(account)
+      : source->transfer_snapshot(account);
   if (!snapshot || snapshot->life != expected_life || snapshot->connection != connection) {
     return reject(TransferReason::stale_life_or_controller);
   }
@@ -899,7 +932,9 @@ TransferOperation WorldRouter::transfer_to(core::AccountId account,
   const auto map_point = safe_point(target->map(), origin);
   const auto reserved =
       map_point ? target->available_transfer_point(account, *map_point) : std::nullopt;
-  if (!reserved) {
+  const auto final_reserved = reserved ? reserved
+      : (destination.starts_with("br/") ? target->available_mark_spawn(account) : std::nullopt);
+  if (!final_reserved) {
     return reject(TransferReason::destination_blocked);
   }
   result.phase = TransferPhase::reserved;
@@ -907,7 +942,7 @@ TransferOperation WorldRouter::transfer_to(core::AccountId account,
     return reject(TransferReason::source_changed);
   }
   result.phase = TransferPhase::detached;
-  if (!target->accept_transfer(*snapshot, *reserved)) {
+  if (!target->accept_transfer(*snapshot, *final_reserved)) {
     const auto fallback = source->available_transfer_point(account, snapshot->position);
     if (!fallback || !source->accept_transfer(*snapshot, *fallback)) {
       throw std::runtime_error("Transfer rollback could not restore the reserved source");
@@ -928,7 +963,7 @@ TransferOperation WorldRouter::transfer_to(core::AccountId account,
     }
   }
   remember(account, *target);
-  target->set_reentry_point(account, is_main_map(map) ? std::nullopt : std::optional{*reserved});
+  target->set_reentry_point(account, is_main_map(map) ? std::nullopt : std::optional{*final_reserved});
   warp_armed_[account] = false;
   result.destination_life = target->players().find_account(account)->life;
   warp_lives_[account] = result.destination_life;

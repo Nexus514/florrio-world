@@ -392,8 +392,17 @@ void WorldInstance::resolve_mimics(core::LifeId life, bool swapped) {
 void WorldInstance::space_equipped_petals(core::LifeId life, double phase, bool preserve_phase) {
   std::map<std::size_t, std::vector<PetalSlot*>> equipped;
   std::size_t yin_yangs{};
+  // LOCAL: skip psionically disabled slots in orbit spacing
+  const auto psionic_blocked = psionic_slots_.find(life);
   for (const auto i : petal_indices(life)) {
     auto& slot = petal_slots_[i];
+    if (psionic_blocked != psionic_slots_.end() &&
+        std::ranges::any_of(psionic_blocked->second, [&](const DisabledSlot& entry) {
+          return entry.index == slot.loadout_slot;
+        })) {
+      slot.entering_orbit = true;
+      continue;
+    }
     if (slot.kind == Petal::yin_yang && slot.copy_index == 0) ++yin_yangs;
     if ((slot.loadout_slot < active_loadout_slots || slot.crown_source.valid()) &&
         !petal_definition(slot.kind).passive && slot.kind != Petal::moon &&

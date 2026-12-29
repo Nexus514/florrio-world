@@ -731,10 +731,17 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       method == "POST" && route.starts_with(user_prefix) &&
       route.ends_with(reset_talents_suffix) &&
       route.size() > user_prefix.size() + reset_talents_suffix.size();
+  // LOCAL: admin delete account
+  constexpr std::string_view delete_suffix = "/delete";
+  const bool user_delete =
+      method == "POST" && route.starts_with(user_prefix) &&
+      route.ends_with(delete_suffix) &&
+      route.size() > user_prefix.size() + delete_suffix.size();
   if (method != "PATCH" && method != "PUT" && !notice && !spawn && !bulk_grant && !release_hel &&
       !broadcast_grant && !audit_undo && !refresh_shop && !server_restart && !server_shutdown &&
       !server_cancel && !map_clear_mobs && !map_clear_drops && !map_heal_all && !map_shift &&
-      !user_kick && !user_kill && !user_heal && !user_teleport && !user_reset_talents) {
+      !user_kick && !user_kill && !user_heal && !user_teleport && !user_reset_talents &&
+      !user_delete) {
     return error(405, "method-not-allowed");
   }
   if (audit_undo) {
@@ -917,16 +924,28 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       return {200, "{\"shifted\":true,\"map\":" + core::quote_json(map_id) +
                        ",\"auditId\":" + std::to_string(audit.audit_id) + "}"};
     }
-    if (user_kick || user_kill || user_heal || user_teleport || user_reset_talents) {
+    if (user_kick || user_kill || user_heal || user_teleport || user_reset_talents ||
+        user_delete) {
       auto id = route.substr(user_prefix.size());
       if (user_kick) id.remove_suffix(kick_suffix.size());
       else if (user_kill) id.remove_suffix(kill_suffix.size());
       else if (user_heal) id.remove_suffix(heal_suffix.size());
       else if (user_teleport) id.remove_suffix(teleport_suffix.size());
+      else if (user_delete) id.remove_suffix(delete_suffix.size());
       else id.remove_suffix(reset_talents_suffix.size());
       const auto account = guests.account_by_public_id(std::string(id));
       if (!account) return error(404, "unknown-user");
       const auto target_name = guests.name(*account);
+      if (user_delete) {
+        if (*account == actor) return error(400, "cannot-delete-self");
+        if (guests.is_admin(*account)) return error(400, "cannot-delete-admin");
+        (void)sessions.kick_admin_player(*account, "Account deleted");
+        const auto result = guests.admin_delete_user(actor, *account);
+        if (!result.committed) {
+          return mutation_result({false, result.error});
+        }
+        return {200, "{\"deleted\":true,\"auditId\":" + std::to_string(result.audit_id) + "}"};
+      }
       if (user_kick) {
         if (*account == actor) return error(400, "cannot-kick-self");
         std::string reason;

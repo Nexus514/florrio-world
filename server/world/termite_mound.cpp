@@ -33,8 +33,8 @@ bool WorldInstance::populate_termite_mound(Rarity rarity) {
   const auto& bounds = map_->playable_region();
   const double max_interior_radius =
       behavior(Mob::termite_mound).mechanic("interiorOvermindMaxRadius", 720);
-  const auto place = [&](Mob kind, Rarity tier) {
-    const double radius = std::min(sample_mob_radius(kind, tier), max_interior_radius);
+  // LOCAL: allow full-size Super Termite Overmind
+  const auto try_place_radius = [&](Mob kind, Rarity tier, double radius) {
     for (unsigned attempt = 0; attempt < limits::spawn_random_attempts; ++attempt) {
       const core::Vec2 point{
           bounds.min_x + rng_.unit(core::RngStream::ecology) * (bounds.max_x - bounds.min_x),
@@ -43,14 +43,30 @@ bool WorldInstance::populate_termite_mound(Rarity rarity) {
         return spawn_mob_with_radius(kind, tier, point, radius);
       }
     }
-    // Ultra-sized Overminds fit only a few chambers. A bounded grid fallback
-    // keeps an unlucky random sample from making a valid entrance unusable.
     const double stride = map_->tile_size() / limits::termite_grid_stride_divisor;
     for (double y = bounds.min_y + radius; y < bounds.max_y - radius; y += stride) {
       for (double x = bounds.min_x + radius; x < bounds.max_x - radius; x += stride) {
         if (position_available({x, y}, radius, {}, index)) {
           return spawn_mob_with_radius(kind, tier, {x, y}, radius);
         }
+      }
+    }
+    return core::EntityId{};
+  };
+  const auto place = [&](Mob kind, Rarity tier) {
+    const double full_radius = sample_mob_radius(kind, tier);
+    if (const auto entity = try_place_radius(kind, tier, full_radius); entity.valid()) {
+      return entity;
+    }
+    // If a chamber is too narrow for full 13x Super+ Overmind size, step down
+    // to the largest radius that fits (down to the configured interior cap).
+    if (full_radius > max_interior_radius) {
+      for (double scale = 0.9; scale >= 0.5; scale -= 0.1) {
+        const double candidate = std::max(max_interior_radius, full_radius * scale);
+        if (const auto entity = try_place_radius(kind, tier, candidate); entity.valid()) {
+          return entity;
+        }
+        if (candidate <= max_interior_radius + 1e-6) break;
       }
     }
     return core::EntityId{};
@@ -63,11 +79,17 @@ bool WorldInstance::populate_termite_mound(Rarity rarity) {
     for (int number = 0; number < count; ++number) {
       // Jungle proves mixed tiers below the mound's tier; their distribution
       // is unrecovered. Only the Overmind is guaranteed to match its mound.
-      const auto tier =
-          kind == Mob::termite_overmind
-              ? rarity
-              : *rarity_from_client(static_cast<int>(rng_.unit(core::RngStream::ecology) *
-                                                     (client_rarity(rarity) + 1)));
+      // LOCAL: Super+ spawner minion distribution (v3)
+      auto tier = kind == Mob::termite_overmind ? rarity : std::min(rarity, Rarity::ultra);
+      if (kind != Mob::termite_overmind && tier != Rarity::common) {
+        const double roll = rng_.unit(core::RngStream::ecology);
+        const int base_tier = static_cast<int>(client_rarity(tier));
+        if (tier == Rarity::unusual) {
+          if (roll < 0.5) tier = *rarity_from_client(std::max(0, base_tier - 1));
+        } else if (roll < 0.75) {
+          tier = *rarity_from_client(std::max(0, base_tier - (roll < 0.05 ? 2 : 1)));
+        }
+      }
       const auto entity = place(kind, tier);
       if (!entity.valid()) {
         for (const auto previous : spawned) {

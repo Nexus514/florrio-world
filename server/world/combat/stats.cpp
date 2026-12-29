@@ -575,7 +575,7 @@ void WorldInstance::update_statuses(double dt, const TickTasks& tasks) {
     if (value.kind == EntityKind::player && value.status.shield > 0) {
       // LOCAL-CHOICE: Shell establishes proportional shield decay, but the
       // recording/wiki do not identify its constant. Use a 0.1/s decay rate.
-      value.status.shield *= std::exp(-0.1 * dt);
+      value.status.shield *= std::exp(-0.02 * dt);
       if (value.status.shield < 1e-6) {
         value.status.shield = 0;
       }

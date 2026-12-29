@@ -516,6 +516,8 @@ class Guests {
                                 bool move_to_garden, double now, bool in_hel = false);
   AdminResult admin_set_admin(const std::string& actor, const std::string& account, bool is_admin);
   AdminResult admin_reset_talents(const std::string& actor, const std::string& account);
+  // LOCAL: admin delete account
+  AdminResult admin_delete_user(const std::string& actor, const std::string& account);
   [[nodiscard]] StarterGrant starter_grant() const;
   [[nodiscard]] WorldSettings world_settings(bool include_lists = false) const;
   [[nodiscard]] std::uint32_t squad_level_limit() const {
@@ -588,6 +590,18 @@ class Guests {
   [[nodiscard]] std::uint32_t equipment_slots(const std::string& token) const;
   // End the run's temporary Bandage capacity, preserving primary/reserve positions.
   bool settle_equipment_slots(const std::string& token);
+  bool rift_set_loadout(const std::string& token,
+                        const std::vector<EquipmentEntry>& items);
+  bool rift_set_starting_loadout(const std::vector<EquipmentEntry>& items);
+  [[nodiscard]] std::pair<std::uint32_t, std::vector<EquipmentEntry>>
+  rift_starting_loadout() const;
+  [[nodiscard]] double rift_starting_shield() const;
+  bool rift_set_starting_shield(double value);
+  [[nodiscard]] std::pair<double, std::string> rift_starting_config() const;
+  bool rift_set_starting_config(std::optional<double> minutes,
+                                const std::optional<std::string>& biome);
+  [[nodiscard]] double rift_starting_immunity() const;
+  bool rift_set_starting_immunity(double seconds);
   EconomyResult consume_equipped(const std::string& token, const std::string& key,
                                  const EquipmentEntry& item);
   // Counts include equipped copies; all mutations serialize with pickup transactions.

@@ -19,10 +19,15 @@ struct TransientStore {
     std::string name;
     std::uint64_t version{1};
     std::int64_t score{};
-    int highest{};
-    std::map<Item, std::int64_t> inventory{{{1, 0}, 4}, {{5, 0}, 1}};
+    int highest{3};
+    std::map<Item, std::int64_t> inventory{
+        {{65, 2}, 1}, {{52, 2}, 1}, {{13, 2}, 2}, {{6, 2}, 3},
+        {{36, 1}, 2}, {{48, 3}, 1}, {{36, 0}, 1}, {{5, 2}, 3}};
     std::map<std::uint32_t, EquipmentEntry> equipment{
-        {0, {0, 1, 0}}, {1, {1, 1, 0}}, {2, {2, 1, 0}}, {3, {3, 1, 0}}, {4, {4, 5, 0}}};
+        {0, {0, 65, 2}}, {1, {1, 52, 2}}, {2, {2, 13, 2}}, {3, {3, 13, 2}},
+        {4, {4, 6, 2}},  {5, {5, 6, 2}},  {6, {6, 6, 2}},  {7, {7, 36, 1}},
+        {8, {8, 48, 3}}, {10, {10, 36, 1}}, {11, {11, 36, 0}},
+        {12, {12, 5, 2}}, {13, {13, 5, 2}}, {14, {14, 5, 2}}};
     std::map<Item, std::uint32_t> defeats;
     PlayerSettings settings;
     SocialSettings social;
@@ -52,6 +57,22 @@ struct TransientStore {
   };
   std::map<std::string, Account> accounts;
   std::vector<unsigned> numbers;
+  int starting_highest{3};
+  std::map<Item, std::int64_t> starting_inventory{
+      {{65, 2}, 1}, {{52, 2}, 1}, {{13, 2}, 2}, {{6, 2}, 3},
+      {{36, 1}, 2}, {{48, 3}, 1}, {{36, 0}, 1}, {{5, 2}, 3}};
+  std::map<std::uint32_t, EquipmentEntry> starting_equipment{
+      {0, {0, 65, 2}}, {1, {1, 52, 2}}, {2, {2, 13, 2}}, {3, {3, 13, 2}},
+      {4, {4, 6, 2}},  {5, {5, 6, 2}},  {6, {6, 6, 2}},  {7, {7, 36, 1}},
+      {8, {8, 48, 3}}, {10, {10, 36, 1}}, {11, {11, 36, 0}},
+      {12, {12, 5, 2}}, {13, {13, 5, 2}}, {14, {14, 5, 2}}};
+  bool starting_loaded{};
+  double starting_shield{200.0};
+  bool starting_shield_loaded{};
+  double starting_minutes{30.0};
+  std::string starting_biome{"br/ant_hell"};
+  bool starting_config_loaded{};
+  double starting_immunity{30.0};
 
   TransientStore() : numbers(10000) {
     std::iota(numbers.begin(), numbers.end(), 0);
@@ -81,6 +102,9 @@ struct TransientStore {
     const auto number = std::to_string(numbers.back());
     numbers.pop_back();
     account.name = "Player #" + std::string(4 - number.size(), '0') + number;
+    account.highest = starting_highest;
+    account.inventory = starting_inventory;
+    account.equipment = starting_equipment;
     account.settings.auto_activate_bonus = false;
     account.social = {false, false, false, false, false, false};
     return {identity, false};

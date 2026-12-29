@@ -75,8 +75,14 @@ std::optional<double> WorldInstance::HealthPass::hit_multiplier(Hit hit) {
   double damage_multiplier = 1;
   if (victim.kind == EntityKind::mob) {
     const auto* attacker = world.profile(change.attacker);
-    if (victim.mob == Mob::digger && !victim.corrupted_digger && change.amount < 0 &&
-        (change.owner.valid() || (attacker && is_friendly_body(*attacker)))) {
+    // LOCAL: owned corrupted digger immune to its own owner
+    const bool own_corrupted_digger =
+        victim.corrupted_digger && victim.digger_owner.valid() && change.owner.valid() &&
+        world.owner_account(change.owner) == world.owner_account(victim.digger_owner);
+    if (victim.mob == Mob::digger && change.amount < 0 &&
+        (own_corrupted_digger ||
+         (!victim.corrupted_digger &&
+          (change.owner.valid() || (attacker && is_friendly_body(*attacker)))))) {
       world.record(event::DamageBlocked{event::DamageBlocked::Reason::friendly_digger, 0,
                      {change.attacker, change.owner, change.attacker_life}},
                    body.id, body.life, body.position);
@@ -195,9 +201,11 @@ double WorldInstance::HealthPass::mitigate_player_hit(Hit hit, double amount) {
       amount = reduced;
     }
   }
-  if (contact && change.kind == DamageKind::physical && amount > 0) {
-    // Body impacts trigger Battery immediately, including damage subsequently
-    // deferred by Sponge. Poison, projectiles and Sponge repayments do not.
+  // LOCAL: projectiles also trigger Battery on-hit lightning
+  const bool triggers_battery = contact || change.cause == DamageCause::projectile_contact;
+  if (triggers_battery && change.kind == DamageKind::physical && amount > 0) {
+    // Body and projectile impacts trigger Battery immediately, including damage
+    // subsequently deferred by Sponge. Poison and Sponge repayments do not.
     world.apply_petal_on_hit(body.life);
   }
   // Salt reflects a share of incoming enemy damage before mitigation.

@@ -10,4 +10,9 @@ AccountResponse handle_rift_reward_request(std::string_view method, std::string_
                                            std::string_view content_type, std::string_view body,
                                            store::Guests& guests, app::Sessions& sessions,
                                            std::string_view trusted_public_keys);
+AccountResponse handle_rift_admin_request(std::string_view method, std::string_view path,
+                                          std::string_view authorization,
+                                          std::string_view content_type, std::string_view body,
+                                          store::Guests& guests, app::Sessions& sessions,
+                                          std::string_view admin_token);
 }

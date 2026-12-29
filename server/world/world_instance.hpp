@@ -148,6 +148,19 @@ struct CheckpointProgress {
   bool eligible{true};
 };
 
+struct TransferPetalState {
+  std::size_t loadout_slot{};
+  unsigned copy_index{};
+  bool alive{};
+  double entity_health{};
+  double reload_remaining{};
+  double reload_duration{};
+  bool healing_ready{};
+  double attack_timer{};
+  double ability_timer{};
+  int charges{};
+};
+
 struct TransferPlayer {
   core::AccountId account;
   core::ConnectionId connection;
@@ -169,6 +182,9 @@ struct TransferPlayer {
   // completed Hel run's score into another map or a later return.
   core::WorldInstanceId hel_score_instance;
   std::uint64_t hel_score{};
+  double shield{}, shield_max{};
+  bool preserve_petals{};
+  std::vector<TransferPetalState> petal_states;
 };
 
 // Simulation emits these only after a Mark finishes on its corpse. The owner
@@ -274,6 +290,7 @@ class WorldInstance {
   [[nodiscard]] const CombatRules& combat_rules() const { return combat_rules_; }
   [[nodiscard]] const WorldCatalog* catalog() const { return catalog_.get(); }
   [[nodiscard]] std::optional<TransferPlayer> transfer_snapshot(core::AccountId account) const;
+  [[nodiscard]] std::optional<TransferPlayer> rift_transfer_snapshot(core::AccountId account) const;
   [[nodiscard]] std::optional<TransferPlayer> mark_transfer_snapshot(
       core::AccountId account, core::LifeId expected_life) const;
   [[nodiscard]] std::optional<core::Vec2> available_mark_spawn(core::AccountId account);
@@ -390,6 +407,12 @@ class WorldInstance {
   void enqueue_talents(core::AccountId account, const TalentSet& talents);
   void enqueue_level(core::AccountId account, std::uint32_t level);
   void set_rift_slots(core::AccountId account, std::size_t slots);
+  void set_rift_starting_shield(double value) { rift_starting_shield_ = value > 0.0 ? value : 0.0; }
+  [[nodiscard]] double rift_starting_shield() const { return rift_starting_shield_; }
+  void set_rift_spawn_immunity(double seconds) {
+    rift_spawn_immunity_ = seconds > 0.0 ? seconds : 0.0;
+  }
+  [[nodiscard]] double rift_spawn_immunity() const { return rift_spawn_immunity_; }
   [[nodiscard]] TalentEffects talent_stats(core::AccountId account) const;
   [[nodiscard]] std::optional<std::size_t> locked_bandage_slot(core::AccountId account) const;
   [[nodiscard]] const TalentSet& player_talents(core::AccountId account) const;
@@ -875,7 +898,8 @@ class WorldInstance {
     std::size_t index;
     double until;
   };
-  std::map<core::LifeId, DisabledSlot> psionic_slots_;
+  // LOCAL: stackable psionic disabled slots
+  std::map<core::LifeId, std::vector<DisabledSlot>> psionic_slots_;
   std::set<core::LifeId> relic_aura_lives_;
   std::map<core::AccountId, Loadout> loadouts_, pending_loadouts_;
   struct ActiveTalents {
@@ -890,6 +914,8 @@ class WorldInstance {
   std::map<core::AccountId, std::uint32_t> levels_, pending_levels_;
   std::map<core::AccountId, std::size_t> rift_slots_;
   double rift_elapsed_{};
+  double rift_starting_shield_{};
+  double rift_spawn_immunity_{30.0};
   std::map<core::AccountId, double> second_chance_ready_;
   std::map<core::AccountId, std::string> names_, pending_names_;
   std::map<core::AccountId, CheckpointProgress> checkpoints_;

@@ -92,8 +92,15 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
   auto& targets = candidates.targets;
   std::vector<core::EntityId> expired_summons;
   for (const auto& [entity, value] : profiles_) {
+    // LOCAL: Rift 10-minute mob despawn
+    const bool rift_wild_expired =
+        catalog_->rift_mode() && !value.owner.valid() &&
+        value.map_object == MapObjectKind::none &&
+        value.mob != Mob::termite_mound && value.mob != Mob::fire_ant_burrow &&
+        value.mob != Mob::ant_hole && value.mob != Mob::worm_guts;
     if (value.kind == EntityKind::mob &&
-        (value.owner.valid() || (value.mob == Mob::tomb && value.health <= 0)) &&
+        (value.owner.valid() || (value.mob == Mob::tomb && value.health <= 0) ||
+         rift_wild_expired) &&
         value.lifetime > 0 &&
         elapsed_ + 1e-9 >= value.lifetime) {
       expired_summons.push_back(entity);
@@ -126,6 +133,25 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
     hatch_ant_egg(egg);
   }
   collect_mob_targets(candidates);
+  // LOCAL: FOV unload/freeze
+  // LOCAL: FOV unload Super+ exception
+  if (candidates.lod_views.empty() && rare_mob_ids_.empty()) {
+    return;
+  }
+  const auto in_any_fov = [&](core::Vec2 pos, double radius) {
+    const core::Aabb box{pos.x - radius, pos.y - radius, pos.x + radius, pos.y + radius};
+    if (!candidates.lod_grid) {
+      return std::ranges::any_of(candidates.lod_views, [&](const auto& view) {
+        return !(box.max_x < view.full_rate.min_x || box.min_x > view.full_rate.max_x ||
+                 box.max_y < view.full_rate.min_y || box.min_y > view.full_rate.max_y);
+      });
+    }
+    return candidates.lod_grid->any(box, [&](std::uint32_t index) {
+      const auto& view = candidates.lod_views[index].full_rate;
+      return !(box.max_x < view.min_x || box.min_x > view.max_x ||
+               box.max_y < view.min_y || box.min_y > view.max_y);
+    });
+  };
   candidates.prepare_sight(tasks);
   const auto due = [&](const sim::Body& body) {
     if (const auto* sample = candidates.sample(body)) return sample->due;
@@ -185,6 +211,10 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
       brain.follow_distance = mob.radius * 2.2;
     }
     if (brain.hatch_time == elapsed_) {
+      continue;
+    }
+    if (mob.rarity < Rarity::super && !mob.owner.valid() &&
+        !in_any_fov(body->position, mob.radius)) {
       continue;
     }
 
@@ -348,7 +378,8 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
         continue;
       }
     }
-    if (mob.mob == Mob::gambler) update_npc_equipment(entity, mob_dt);
+    // LOCAL: Ghost equips equal-rarity Basic petals
+    if (mob.mob == Mob::gambler || mob.mob == Mob::ghost) update_npc_equipment(entity, mob_dt);
     if (mob.status.shocked(elapsed_)) {
       brain.movement_velocity = {};
       continue;
@@ -381,9 +412,12 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
   }
   for (const auto& layer : segments) {
     for (const auto entity : layer) {
-      auto& brain = mob_brains_[entity];
+      auto* seg_body = store_.find(entity);
       auto& mob = profiles_.at(entity);
-      move_mob(candidates, entity, mob, brain, store_.find(entity), nullptr, dt);
+      if (!seg_body || (mob.rarity < Rarity::super && !mob.owner.valid() &&
+                          !in_any_fov(seg_body->position, mob.radius))) continue;
+      auto& brain = mob_brains_[entity];
+      move_mob(candidates, entity, mob, brain, seg_body, nullptr, dt);
     }
   }
   // Iteration order must not leave the attached hitbox one movement tick

@@ -132,9 +132,12 @@ InteractionRules::Source InteractionRules::contact_source(const sim::Body& body,
       role = Source::flower;
       break;
     case EntityKind::mob:
-      if (value.mob == Mob::gambler || value.corrupted_digger) {
+      // LOCAL: corrupted digger uses mob team contact role
+      // LOCAL: owned corrupted digger team & sandstorm pvp player collision
+      if (value.mob == Mob::gambler) {
         role = Source::gambler;
-      } else if (is_friendly_body(value)) {
+      } else if (is_friendly_body(value) ||
+                 (value.corrupted_digger && value.digger_owner.valid())) {
         role = Source::summon;
       }
       break;
@@ -151,6 +154,10 @@ InteractionRules::Source InteractionRules::contact_source(const sim::Body& body,
       }
       if (parent && parent->mob == Mob::gambler) {
         role = Source::gambler_petal;
+      } else if (parent && parent->mob == Mob::ghost) {
+        // LOCAL: Ghost equips equal-rarity Basic petals
+        // Reuse player-side-only hostile role without consuming orbiting petals.
+        role = Source::hostile_projectile;
       } else if (parent && parent->mob == Mob::mecha_flower && value.petal == Petal::cog &&
                  value.hostile) {
         role = Source::hostile_cog;
@@ -228,7 +235,7 @@ InteractionRules::damage_contact(Source role, const sim::Body& body, const Entit
     case Source::gambler:
       if (!hostile_projectile &&
           (!is_hostile_mob_body(target) || !combat_mob(target) ||
-           ((target.mob == Mob::gambler || target.corrupted_digger) && other.id < body.id))) {
+           (target.mob == Mob::gambler && other.id < body.id))) {
         return {};
       }
       break;
@@ -269,7 +276,9 @@ InteractionRules::damage_contact(Source role, const sim::Body& body, const Entit
         if (!summon_target(source, target)) {
           return {};
         }
-        if (role == Source::summon && !pvp && target.owner.valid() && other.id < body.id) {
+        const bool owned_target =
+            target.owner.valid() || (target.corrupted_digger && target.digger_owner.valid());
+        if (role == Source::summon && !pvp && owned_target && other.id < body.id) {
           return {};
         }
         break;
@@ -298,6 +307,10 @@ InteractionRules::damage_contact(Source role, const sim::Body& body, const Entit
     return {};
   }
   if (source.petal == Petal::glass && source.contact_cooldowns.contains(other.id)) {
+    return {};
+  }
+  if (target.corrupted_digger && target.digger_owner.valid() && source.owner.valid() &&
+      world_.owner_account(source.owner) == world_.owner_account(target.digger_owner)) {
     return {};
   }
   if (source.ignore == other.id) {
@@ -347,7 +360,8 @@ InteractionRules::collider(const sim::Body& body, const EntityProfile& value) co
         value.mob == Mob::sponge ||
         (value.kind == EntityKind::mob &&
          world_.behavior(value.mob).mechanic("immovable", 0) != 0) ||
-        (value.mob == Mob::worm && !underground)));
+        // LOCAL: only Super+ surfaced Worms keep infinite mass
+        (value.mob == Mob::worm && !underground && value.rarity >= Rarity::super)));
   return Collider{body.id,
                   &value,
                   brain,
@@ -371,13 +385,21 @@ std::optional<InteractionRules::Response> InteractionRules::classify_collision(
     const Collider& left, const Collider& right, InteractionRules* ordered) const {
   const auto& a = *left.profile;
   const auto& b = *right.profile;
-  if (left.underground != right.underground || (!left.dynamic && !right.dynamic) ||
-      invisible_ghost_blocked(world_, a, b)) {
+  // LOCAL: underground Worm pushes surfaced Worm
+  const bool worm_cross_layer =
+      a.mob == Mob::worm && b.mob == Mob::worm && left.underground != right.underground;
+  if ((!worm_cross_layer && left.underground != right.underground) ||
+      (!left.dynamic && !right.dynamic) || invisible_ghost_blocked(world_, a, b)) {
     return Response::ignore;
   }
+  if (worm_cross_layer) {
+    return Response::separate;
+  }
+  const auto team_a = a.corrupted_digger && a.digger_owner.valid() ? a.digger_owner : a.owner;
+  const auto team_b = b.corrupted_digger && b.digger_owner.valid() ? b.digger_owner : b.owner;
   // Portal proximity and Unique Corruption eligibility can change after
   // earlier pushes. Two owners may also need the session's squad reader.
-  if (!ordered && ((a.owner.valid() && b.owner.valid()) ||
+  if (!ordered && ((team_a.valid() && team_b.valid()) ||
                    (a.kind == EntityKind::player && b.kind == EntityKind::player))) {
     return std::nullopt;
   }
@@ -407,14 +429,20 @@ std::optional<InteractionRules::Response> InteractionRules::classify_collision(
   if (moon_ally(a, b) || moon_ally(b, a)) {
     return Response::ignore;
   }
-  if ((a.kind == EntityKind::mob && a.owner.valid() && right.ordinary_flower) ||
-      (b.kind == EntityKind::mob && b.owner.valid() && left.ordinary_flower)) {
+  if ((a.kind == EntityKind::mob && team_a.valid() && right.ordinary_flower &&
+       !ordered->pvp_target(team_a, b)) ||
+      (b.kind == EntityKind::mob && team_b.valid() && left.ordinary_flower &&
+       !ordered->pvp_target(team_b, a))) {
     return Response::ignore;
   }
-  // Sandstorms phase through non-flowers. Ocean-3 Leech bodies cross wild
-  // mobs, while their head still meets the full collision radius.
-  if ((a.mob == Mob::sandstorm && b.kind != EntityKind::player) ||
-      (b.mob == Mob::sandstorm && a.kind != EntityKind::player) ||
+  // Sandstorms phase through all mobs and non-opposing players;
+  // summoned Sandstorms collide with opposing players (PvP or Unique Corruption).
+  if ((a.mob == Mob::sandstorm &&
+       (b.kind != EntityKind::player ||
+        (a.owner.valid() && !ordered->pvp_target(a.owner, b)))) ||
+      (b.mob == Mob::sandstorm &&
+       (a.kind != EntityKind::player ||
+        (b.owner.valid() && !ordered->pvp_target(b.owner, a)))) ||
       (a.mob == Mob::leech_body && is_hostile_mob_body(b)) ||
       (b.mob == Mob::leech_body && is_hostile_mob_body(a))) {
     return Response::ignore;
@@ -424,15 +452,15 @@ std::optional<InteractionRules::Response> InteractionRules::classify_collision(
   // Garden-3: siblings separate, but summons from other squad members pass
   // through one another. This is physical, independent of PvP attack rights.
   if (both_mobs) {
-    if (a.owner.valid() && b.owner.valid() && a.owner != b.owner &&
-        !(pvp_corrupted_account(a.owner) && pvp_corrupted_account(b.owner)) &&
-        ordered->squadmates(a.owner, b.owner)) {
+    if (team_a.valid() && team_b.valid() && team_a != team_b &&
+        !(pvp_corrupted_account(team_a) && pvp_corrupted_account(team_b)) &&
+        ordered->squadmates(team_a, team_b)) {
       return Response::ignore;
     }
-    if ((a.mob == Mob::ant_hole || b.mob == Mob::ant_hole) && a.owner == b.owner) {
+    if ((a.mob == Mob::ant_hole || b.mob == Mob::ant_hole) && team_a == team_b) {
       return Response::ignore;
     }
-  } else if (a.owner.valid() && a.owner == b.owner && a.petal != Petal::wax &&
+  } else if (team_a.valid() && team_a == team_b && a.petal != Petal::wax &&
              b.petal != Petal::wax) {
     return Response::ignore;
   }

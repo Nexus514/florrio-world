@@ -59,9 +59,7 @@ void Session::leave_world() {
       world->clear_split_group(state_->account, false);
     }
     world->enqueue_leave(core::ConnectionId(state_->control_connection), sim::LeaveKind::voluntary);
-    const auto spawn = world->spawn_point();
-    state_->entity_x = static_cast<float>(spawn.x);
-    state_->entity_y = static_cast<float>(spawn.y);
+    // LOCAL: keep camera at last position on abandon
   }
   if (state_->is_split()) {
     state_->equipment = state_->split_parts[0].equipment;
@@ -172,8 +170,7 @@ void Session::sync_world(bool force_home_reset) {
   state_->transfer_source_position = {state_->entity_x, state_->entity_y};
   state_->transfer_source_portal.reset();
   state_->transfer_source_spin_completed = false;
-  bool immediate_transfer = state_->rift &&
-      (destination->map().map_id() == "br/hel" || destination->map().map_id() == "br/victory");
+  bool immediate_transfer = state_->rift;
   for (const auto& [identity, operation] : sessions_.router_->operations()) {
     (void)identity;
     if (operation.account == state_->account && operation.source_life == state_->life &&

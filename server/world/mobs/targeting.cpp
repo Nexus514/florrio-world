@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
+#include <unordered_map>
 
 namespace florr::world {
 
@@ -14,8 +16,36 @@ namespace {
 // durations. Retain a six-second sight grace and 15s cumulative Honey exposure.
 constexpr double local_honey_immunity_exposure_seconds = 15.0;
 constexpr double fallback_aggro_radius = 550;
+// LOCAL: periodic mob aggro switching (v3)
+constexpr double local_aggro_switch_min_seconds = 8.0;
+constexpr double local_aggro_switch_max_seconds = 15.0;
+constexpr double local_aggro_switch_retry_seconds = 0.25;
+
+struct AggroSwitchState {
+  std::uint32_t generation = 0;
+  core::EntityId target{};
+  double started_at = 0.0;
+  double switch_at = 0.0;
+  bool was_underground = true;
+};
+
+std::mutex& aggro_switch_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+std::unordered_map<const WorldInstance*, std::unordered_map<std::uint32_t, AggroSwitchState>>&
+aggro_switch_tables() {
+  static std::unordered_map<const WorldInstance*, std::unordered_map<std::uint32_t, AggroSwitchState>>
+      tables;
+  return tables;
+}
 
 double aggro_radius(const EntityProfile& mob, const MobBehavior& value) {
+  // LOCAL: Worm Fire-Ant-Soldier aggro range
+  if (mob.mob == Mob::worm) {
+    return 800.0 + mob.radius * 25.0;
+  }
   static constexpr std::array<MobParameters::Key, rarity_count> rarity_keys{
       "aggroRadiusRarity0", "aggroRadiusRarity1", "aggroRadiusRarity2", "aggroRadiusRarity3",
       "aggroRadiusRarity4", "aggroRadiusRarity5", "aggroRadiusRarity6", "aggroRadiusRarity7",
@@ -26,6 +56,49 @@ double aggro_radius(const EntityProfile& mob, const MobBehavior& value) {
   radius *= value.mechanic("aggroRadiusScale", 1.0);
   radius *= std::pow(value.mechanic("aggroRadiusRarityScale", 1.0), client_rarity(mob.rarity));
   return value.mechanic(rarity_keys.at(client_rarity(mob.rarity)), radius);
+}
+
+// LOCAL: mob-clearance line of sight
+bool mob_line_of_sight(const GardenMap& map, core::Vec2 from, core::Vec2 to, double mob_radius) {
+  if (!map.has_line_of_sight(from, to)) {
+    return false;
+  }
+  const auto delta = to - from;
+  const double distance = delta.length();
+  const double clear = std::max(0.0, GardenMap::mob_wall_radius(mob_radius) - 2.0);
+  if (!(distance > 0) || !(clear > 0)) {
+    return true;
+  }
+  const double step = std::max(25.0, distance / 48.0);
+  if (distance <= 2.0 * step) {
+    return !map.mob_blocked(from + delta * 0.5, clear);
+  }
+  for (double d = step; d + 0.5 * step < distance; d += step) {
+    if (map.mob_blocked(from + delta * (d / distance), clear)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// LOCAL: skip underground and prop targets for Gambler
+bool valid_gambler_mob_target(Mob kind) {
+  switch (kind) {
+    case Mob::rock:
+    case Mob::cactus:
+    case Mob::bush:
+    case Mob::sponge:
+    case Mob::tomb:
+    case Mob::fire_ant_burrow:
+    case Mob::ant_hole:
+    case Mob::bubble:
+    case Mob::barrel:
+    case Mob::garbage:
+    case Mob::worm_guts:
+      return false;
+    default:
+      return true;
+  }
 }
 
 bool seeks_target(const EntityProfile& mob, const MobBehavior& value, const MobBrain& brain) {
@@ -59,7 +132,7 @@ bool WorldInstance::provoke_target(MobBrain& brain, core::EntityId mob, core::En
   if (!body || !mob_profile || !target || !target_profile || aggro_protected(*target_profile) ||
       (mob_profile->kind == EntityKind::mob && mob_profile->invisible &&
        target_profile->owner.valid() && !can_see_ghost(target_profile->owner, *mob_profile)) ||
-      !map_->has_line_of_sight(body->position, target->position)) {
+      !mob_line_of_sight(*map_, body->position, target->position, mob_profile->radius)) {
     return false;
   }
   brain.target = attacker;
@@ -157,12 +230,18 @@ bool WorldInstance::MobTargets::visible(const sim::Body& body, const EntityProfi
       is_mecha_mob(candidate.mob)) {
     return false;
   }
+  if (candidate.kind == EntityKind::mob && world.mob_underground(other.id)) {
+    return false;
+  }
   if (candidate.kind == EntityKind::player &&
-      (candidate.status.burrow_until > world.elapsed_ || world.map_->petals_disabled(other.position))) {
+      candidate.status.burrow_until > world.elapsed_) {
+    return false;
+  }
+  if (world.map_->shortcut(other.position) || world.map_->petals_disabled(other.position)) {
     return false;
   }
   // Sewers Fly 45089875 loses alert at a corner even inside retention range.
-  return world.map_->has_line_of_sight(body.position, other.position);
+  return mob_line_of_sight(*world.map_, body.position, other.position, mob.radius);
 }
 
 WorldInstance::MobTargets::PlayerMatch WorldInstance::MobTargets::nearest_player(
@@ -290,8 +369,18 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
   }
   if (target) {
     const auto* target_profile = profile(brain.target);
+    // LOCAL: digger/gambler strict team targeting
+    // LOCAL: owned corrupted digger team & unique corruption summon priority
+    const bool digger_allowed =
+        !mob.corrupted_digger || mob.digger_owner.valid() || !target_profile ||
+        target_profile->kind == EntityKind::player ||
+        is_friendly_body(*target_profile);
+    const bool gambler_allowed =
+        mob.mob != Mob::gambler || !target_profile ||
+        target_profile->kind != EntityKind::mob ||
+        valid_gambler_mob_target(target_profile->mob);
     const bool valid =
-        target_profile && target_profile->health > 0 &&
+        target_profile && target_profile->health > 0 && gambler_allowed && digger_allowed &&
         visible_target(*target, *target_profile) &&
         (friendly ? interactions.summon_target(mob, *target_profile)
                   : interactions.wild_target(mob.mob, *target_profile) ||
@@ -304,10 +393,13 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
       brain.fled = false;
       brain.sampled_target = {};
       brain.dash_until = 0;
-      brain.special_until = 0;
-      brain.shooter_special = ShooterSpecial::none;
-      if (brain.special_projectile.valid()) erase_entity(brain.special_projectile);
-      brain.special_projectile = {};
+      // LOCAL: keep shooter spin running after deaggro
+      if (brain.shooter_special != ShooterSpecial::spin) {
+        brain.special_until = 0;
+        brain.shooter_special = ShooterSpecial::none;
+        if (brain.special_projectile.valid()) erase_entity(brain.special_projectile);
+        brain.special_projectile = {};
+      }
       brain.lay_pause_until = 0;
       brain.egg_pending = false;
       brain.attached = {};
@@ -323,10 +415,12 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
     brain.fled = false;
     brain.egg_pending = false;
     brain.lay_pause_until = 0;
-    brain.special_until = 0;
-    brain.shooter_special = ShooterSpecial::none;
-    if (brain.special_projectile.valid()) erase_entity(brain.special_projectile);
-    brain.special_projectile = {};
+    if (brain.shooter_special != ShooterSpecial::spin) {
+      brain.special_until = 0;
+      brain.shooter_special = ShooterSpecial::none;
+      if (brain.special_projectile.valid()) erase_entity(brain.special_projectile);
+      brain.special_projectile = {};
+    }
   }
   if (target && value.mechanic("retainTargetUntilDeath", 0) == 0 && !brain.attached.valid()) {
     const auto* candidate = profile(brain.target);
@@ -382,6 +476,159 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
       }
     }
   }
+  // LOCAL: periodic mob aggro switching (v3) — applies to all wild non-Honey
+  // targets (including retainTargetUntilDeath mobs like ants/fire ants).
+  // Switches every 8-15s (retrying immediately every tick if alone).
+  // Worms always switch to a closer valid target when surfaced / right after popping up.
+  // LOCAL: only naturally aggressive mobs aggro switch
+  const bool naturally_aggressive =
+      mob.corrupted_digger || value.aggro == MobAggro::aggressive ||
+      (value.mechanics.contains("sightAggroMinRarity") &&
+       client_rarity(mob.rarity) >= value.mechanic("sightAggroMinRarity"));
+  if (target && can_aggro && naturally_aggressive && !brain.attached.valid() &&
+      pyramid_illuminated(body->position, mob.radius)) {
+    const auto* current_profile = profile(brain.target);
+    const bool is_honey_lure =
+        current_profile && current_profile->kind == EntityKind::petal &&
+        current_profile->petal == Petal::honey && !current_profile->orbit;
+    if (!is_honey_lure) {
+      bool should_try_switch = false;
+      bool worm_closer_only = false;
+      // LOCAL: underground Worm retargets when another flower overlaps it
+      bool worm_player_overlap = false;
+      if (mob.mob == Mob::worm && brain.underground && brain.surface_at <= 0) {
+        for (const auto& player : candidates.player_targets) {
+          if (player.body->id == brain.target || !player.body->alive ||
+              player.profile->health <= 0) {
+            continue;
+          }
+          const double overlap_radius = mob.radius + player.profile->radius;
+          if ((player.body->position - body->position).squared_length() <=
+                  overlap_radius * overlap_radius &&
+              candidates.visible(*body, mob, false, *player.body, *player.profile)) {
+            worm_player_overlap = true;
+            break;
+          }
+        }
+      }
+      {
+        std::lock_guard<std::mutex> lock(aggro_switch_mutex());
+        auto& state = aggro_switch_tables()[this][entity.slot];
+        const bool prev_underground = state.was_underground;
+        const bool worm_retarget =
+            mob.mob == Mob::worm &&
+            (!brain.underground || !prev_underground || worm_player_overlap);
+        if (state.generation != entity.generation || state.target != brain.target ||
+            elapsed_ + 1e-6 < state.started_at) {
+          const double duration =
+              local_aggro_switch_min_seconds +
+              rng_.unit(core::RngStream::ecology) *
+                  (local_aggro_switch_max_seconds - local_aggro_switch_min_seconds);
+          state = {entity.generation, brain.target, elapsed_, elapsed_ + duration,
+                   brain.underground};
+        } else {
+          state.was_underground = brain.underground;
+          if (elapsed_ >= state.switch_at) {
+            should_try_switch = true;
+          }
+        }
+        if (worm_retarget) {
+          should_try_switch = true;
+          worm_closer_only = elapsed_ < state.switch_at;
+        }
+      }
+      if (should_try_switch) {
+        const double radius = aggro_radius(mob, value);
+        const double target_radius_factor = value.mechanic("aggroIncludesTargetRadius", 0);
+        const double current_dist =
+            (target->position - body->position).length() -
+            (current_profile ? current_profile->radius * target_radius_factor : 0.0);
+        const sim::Body* alt_body = nullptr;
+        double best = current_dist;
+        for (const auto& player : candidates.player_targets) {
+          if (player.body->id == brain.target || !player.body->alive ||
+              player.profile->health <= 0) {
+            continue;
+          }
+          const auto offset = player.body->position - body->position;
+          const auto extra = player.profile->radius * target_radius_factor;
+          const double player_reach =
+              worm_player_overlap
+                  ? std::max(radius * player.visibility, mob.radius + player.profile->radius)
+                  : radius * player.visibility;
+          const auto limit = std::min(player_reach, best) + extra;
+          if (std::abs(offset.x) > limit || std::abs(offset.y) > limit) continue;
+          const double distance = offset.length() - extra;
+          if (distance <= player_reach && distance < best &&
+              candidates.visible(*body, mob, false, *player.body, *player.profile)) {
+            best = distance;
+            alt_body = player.body;
+          }
+        }
+        for (const auto id : candidates.summoned_targets) {
+          if (id == brain.target || id == entity) continue;
+          const auto* other = store_.find(id);
+          const auto* candidate = profile(id);
+          if (!other || !candidate || !other->alive || candidate->health <= 0) continue;
+          const auto offset = other->position - body->position;
+          const auto extra = candidate->radius * target_radius_factor;
+          const auto limit = std::min(radius, best) + extra;
+          if (std::abs(offset.x) > limit || std::abs(offset.y) > limit) continue;
+          const double distance = offset.length() - extra;
+          if (distance < radius && distance < best && visible_target(*other, *candidate)) {
+            best = distance;
+            alt_body = other;
+          }
+        }
+        // LOCAL: Gambler switches onto combat mobs
+        if (mob.mob == Mob::gambler) {
+          const double extra = target_radius_factor > 1
+                                   ? (target_radius_factor - 1) * targets.maximum_radius()
+                                   : 0.0;
+          const auto area = core::aabb_around(body->position, radius + extra);
+          targets.index().query_if(area, candidates.nearby_targets, [&](std::size_t slot) {
+            const auto* entry = profiles_.find_slot(slot);
+            return entry && interactions.combat_mob(entry->second) &&
+                   (mob.mob != Mob::gambler || valid_gambler_mob_target(entry->second.mob));
+          });
+          for (const auto slot : candidates.nearby_targets) {
+            const auto* other = store_.find_slot(slot);
+            if (!other || other->id == brain.target || other->id == entity || !other->alive) {
+              continue;
+            }
+            const auto* candidate = profile(other->id);
+            if (!candidate || candidate->health <= 0) continue;
+            const auto offset = other->position - body->position;
+            const auto pad = candidate->radius * target_radius_factor;
+            const auto limit = std::min(radius, best) + pad;
+            if (std::abs(offset.x) > limit || std::abs(offset.y) > limit) continue;
+            const double distance = offset.length() - pad;
+            if (distance < radius && distance < best && visible_target(*other, *candidate)) {
+              best = distance;
+              alt_body = other;
+            }
+          }
+        }
+        std::lock_guard<std::mutex> lock(aggro_switch_mutex());
+        auto& state = aggro_switch_tables()[this][entity.slot];
+        if (alt_body) {
+          brain.target = alt_body->id;
+          target = alt_body;
+          brain.aggro = true;
+          brain.memory_until = elapsed_ + aggro_memory;
+          brain.sampled_target = {};
+          const double duration =
+              local_aggro_switch_min_seconds +
+              rng_.unit(core::RngStream::ecology) *
+                  (local_aggro_switch_max_seconds - local_aggro_switch_min_seconds);
+          state = {entity.generation, brain.target, elapsed_, elapsed_ + duration,
+                   brain.underground};
+        } else if (!worm_closer_only) {
+          state.switch_at = elapsed_ + local_aggro_switch_retry_seconds;
+        }
+      }
+    }
+  }
   if (!target && can_aggro && pyramid_illuminated(body->position, mob.radius) &&
       (!candidates.player_targets.empty() || !candidates.summoned_targets.empty() ||
        (mob.mob == Mob::mecha_flower && !candidates.non_mecha_generations.empty()) ||
@@ -423,7 +670,8 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
       targets.index().query_if(area, candidates.nearby_targets, [&](std::size_t slot) {
         if (generations.empty()) {
           const auto* entry = profiles_.find_slot(slot);
-          return entry && interactions.combat_mob(entry->second);
+          return entry && interactions.combat_mob(entry->second) &&
+                 (mob.mob != Mob::gambler || valid_gambler_mob_target(entry->second.mob));
         }
         return slot < generations.size() && generations[slot] != 0;
       });
@@ -433,7 +681,7 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
         if (const auto* candidate = profile(other->id)) consider(*other, *candidate);
       }
     };
-    if (mob.mob == Mob::gambler || mob.corrupted_digger) {
+    if (mob.mob == Mob::gambler) {
       consider_mobs({});
     } else if (!candidates.summon_generations.empty()) {
       consider_mobs(candidates.summon_generations);
@@ -448,14 +696,20 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
     }
   } else if (!target && friendly && !always_passive) {
     const double radius = aggro_radius(mob, value);
-    const auto* owner = mob.owner_life.valid() ? players_.find_life(mob.owner_life) : nullptr;
+    const auto team_owner =
+        mob.corrupted_digger && mob.digger_owner.valid() ? mob.digger_owner : mob.owner;
+    const auto team_life =
+        mob.corrupted_digger && mob.digger_owner.valid() ? mob.digger_owner_life : mob.owner_life;
+    const auto* owner = team_life.valid() ? players_.find_life(team_life) : nullptr;
     const auto* owner_body =
         owner && owner->phase == sim::PlayerPhase::alive ? store_.find(owner->body) : nullptr;
     const auto anchor = owner_body && owner_body->alive ? owner_body->position : body->position;
+    const bool owner_pvp_corrupted =
+        team_owner.valid() && interactions.pvp_corrupted_account(team_owner);
     double best = std::numeric_limits<double>::max();
     int best_priority = std::numeric_limits<int>::max();
     const bool prioritizes_mobs =
-        mob.owner.valid() &&
+        team_owner.valid() &&
         (mob.mob == Mob::ant_soldier || mob.mob == Mob::termite_soldier || mob.mob == Mob::beetle);
     const auto consider_summon_candidates = [&](core::Vec2 query_center) {
       targets.index().query_if(core::aabb_around(query_center, radius), candidates.nearby_targets,
@@ -482,10 +736,15 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
         const auto aggression = prioritizes_mobs && candidate_profile->mob != Mob::none
                                     ? behavior(candidate_profile->mob).aggro
                                     : MobAggro::passive;
-        const int priority = !prioritizes_mobs                    ? 0
-                             : aggression == MobAggro::aggressive ? 0
-                             : aggression == MobAggro::neutral    ? 1
-                                                                  : 2;
+        const bool enemy_flower_side =
+            owner_pvp_corrupted &&
+            (candidate_profile->kind == EntityKind::player ||
+             candidate_profile->owner.valid() ||
+             (candidate_profile->corrupted_digger && candidate_profile->digger_owner.valid()));
+        const int priority = !prioritizes_mobs || enemy_flower_side ? 0
+                             : aggression == MobAggro::aggressive   ? 0
+                             : aggression == MobAggro::neutral      ? 1
+                                                                    : 2;
         if ((priority < best_priority || (priority == best_priority && owner_distance < best)) &&
             visible_target(*other, *candidate_profile)) {
           best = owner_distance;

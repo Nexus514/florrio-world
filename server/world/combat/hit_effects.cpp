@@ -160,7 +160,15 @@ void WorldInstance::HealthPass::apply_statuses(Hit hit, const TalentEffects& sou
     victim.status.refresh_healing_debuffs(world.elapsed_);
   }
   if (change.slow_factor < 1 && change.slow_seconds > 0) {
-    victim.status.slow_factor = std::min(victim.status.slow_factor, change.slow_factor);
+    // LOCAL: brake mob velocity immediately on stronger slow
+    const double prev_scale =
+        victim.status.slow_until > world.elapsed_ ? victim.status.slow_factor : 1.0;
+    if (victim.kind == EntityKind::mob && change.slow_factor < prev_scale) {
+      if (auto* brain = world.mob_brains_.find(body.id)) {
+        brain->movement_velocity = brain->movement_velocity * (change.slow_factor / prev_scale);
+      }
+    }
+    victim.status.slow_factor = std::min(prev_scale, change.slow_factor);
     victim.status.slow_until =
         std::max(victim.status.slow_until, world.elapsed_ + change.slow_seconds);
     victim.status.slow_duration = std::max(victim.status.slow_duration, change.slow_seconds);
@@ -235,7 +243,10 @@ void WorldInstance::HealthPass::commit_damage(Hit hit, double amount, bool digge
                    body.id, body.life, body.position);
     }
   }
-  if (victim.kind == EntityKind::player && amount >= before) {
+  // LOCAL: keep undead players at 1 HP without consuming rescues
+  const bool player_undead =
+      victim.kind == EntityKind::player && victim.status.undead(world.elapsed_);
+  if (victim.kind == EntityKind::player && !player_undead && amount >= before) {
     const auto talent = world.talent_stats(victim.owner);
     if (talent.second_chance_seconds > 0 &&
         world.second_chance_ready_[victim.owner] <= world.elapsed_ + 1e-9) {
@@ -278,6 +289,9 @@ void WorldInstance::HealthPass::commit_damage(Hit hit, double amount, bool digge
       }
     }
   }
+  if (player_undead) {
+    amount = std::min(amount, std::max(0.0, before - 1.0));
+  }
   victim.health = std::clamp(before - amount, 0.0, victim.max_health);
   const auto applied = victim.health - before;
   const event::Hit recorded_hit{{change.attacker, change.owner, change.attacker_life},
@@ -292,9 +306,11 @@ void WorldInstance::HealthPass::commit_damage(Hit hit, double amount, bool digge
       brain->attack_timer = world.elapsed_;
     }
   }
-  world.record(event::HealthChange{applied, recorded_hit}, body.id, body.life, body.position);
-
-  world.last_damage_[change.target] = change;
+  // LOCAL: digger decay does not flash red or overwrite killer credit
+  if (change.cause != DamageCause::digger_decay) {
+    world.record(event::HealthChange{applied, recorded_hit}, body.id, body.life, body.position);
+    world.last_damage_[change.target] = change;
+  }
   if (victim.health == 0 && victim.kind == EntityKind::player) {
     victim.killer_mob.reset();
     victim.poison_death = change.kind == DamageKind::poison;

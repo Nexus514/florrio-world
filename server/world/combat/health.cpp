@@ -135,8 +135,8 @@ void WorldInstance::HealthPass::resolve_hit(Hit hit) {
   if (victim.kind == EntityKind::npc) return;
   // Death is settled after all hits, including queued healing and lifesteal.
   // Only a rescue or respawn may restore a flower after a lethal hit.
-  if (victim.kind == EntityKind::player &&
-      (victim.health <= 0 || victim.status.undead(world.elapsed_))) {
+  // LOCAL: allow hits on undead players so Battery and shake still trigger
+  if (victim.kind == EntityKind::player && victim.health <= 0) {
     return;
   }
   if (victim.kind == EntityKind::mob &&
@@ -181,6 +181,9 @@ void WorldInstance::HealthPass::resolve_hit(Hit hit) {
     return;
   }
   if (change.amount > 0) {
+    if (victim.kind == EntityKind::player && victim.status.undead(world.elapsed_)) {
+      return;
+    }
     heal(hit);
     return;
   }

@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -77,6 +79,31 @@ export async function startWorldHost({
   const adapted = staticOnly ? null : adaptClient();
   const networkFixture = transport === undefined ? null : createNetworkFixture(transport);
   const csp = contentSecurityPolicy(cdn);
+  const compressedCache = new Map();
+  const isCompressible = (ct) =>
+    /(?:wasm|javascript|css|json|svg|text\/html)/i.test(ct);
+  function encodeBody(key, body, contentType, acceptEncoding, isWasm) {
+    if (!isCompressible(contentType) || body.length < 1024) {
+      return { data: body, encoding: null };
+    }
+    const ae = String(acceptEncoding || '');
+    const encoding = /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : null;
+    if (!encoding) return { data: body, encoding: null };
+    const ck = `${key}:${encoding}`;
+    let cached = compressedCache.get(ck);
+    if (!cached) {
+      if (encoding === 'br') {
+        cached = zlib.brotliCompressSync(body, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: isWasm ? 9 : 5 },
+        });
+      } else {
+        cached = zlib.gzipSync(body, { level: isWasm ? 9 : 6 });
+      }
+      if (cached.length < body.length) compressedCache.set(ck, cached);
+      else return { data: body, encoding: null };
+    }
+    return { data: cached, encoding };
+  }
   let backendPort, backendOrigin, child;
   const sockets = new Set();
   const upstreamSockets = new Set();
@@ -109,8 +136,12 @@ export async function startWorldHost({
       response.writeHead(404).end();
       return;
     }
-    const rewardPost = !staticOnly && request.method === 'POST' &&
-      ['/world/rift/redeem', '/world/rift/reward/ack'].includes(route);
+    const rewardPost = !staticOnly && (
+      (request.method === 'POST' &&
+        ['/world/rift/redeem', '/world/rift/reward/ack'].includes(route)) ||
+      (['PATCH', 'POST'].includes(request.method) &&
+        route.startsWith('/world/rift/admin/'))
+    );
     const accountPost =
       !staticOnly &&
       request.method === 'POST' &&
@@ -210,8 +241,14 @@ export async function startWorldHost({
         headers['Cache-Control'] = 'public, max-age=86400';
         headers.ETag = `"${resource.sha256}"`;
       }
-      if (route === '/client.wasm') {
-        const etag = `"${resource.sha256}"`;
+      const isHtml = resource.contentType.startsWith('text/html');
+      const isRevalidatedAsset =
+        route === '/client.wasm' ||
+        /\.(?:js|mjs|css|svg|json|woff2?|png)$/i.test(route);
+      let body;
+      let etag;
+      if (route === '/client.wasm' && resource.sha256) {
+        etag = `"${resource.sha256}"`;
         headers['Cache-Control'] = 'public, max-age=0, must-revalidate';
         headers.ETag = etag;
         const validators = (request.headers['if-none-match'] ?? '')
@@ -222,8 +259,8 @@ export async function startWorldHost({
           return;
         }
       }
-      let body = await resourceBody(route, resource, adapted);
-      if (resource.contentType.startsWith('text/html')) {
+      body = await resourceBody(route, resource, adapted);
+      if (isHtml) {
         body = renderPage(body, {
           route,
           adapted,
@@ -231,11 +268,36 @@ export async function startWorldHost({
           resources,
         });
       }
+      if (!etag && !isHtml && isRevalidatedAsset) {
+        const hash = crypto.createHash('sha256').update(body).digest('hex');
+        etag = `"${hash}"`;
+        headers['Cache-Control'] = 'public, max-age=0, must-revalidate';
+        headers.ETag = etag;
+        const validators = (request.headers['if-none-match'] ?? '')
+          .split(',')
+          .map((value) => value.trim().replace(/^W\//, ''));
+        if (validators.includes('*') || validators.includes(etag)) {
+          response.writeHead(304, headers).end();
+          return;
+        }
+      }
+      const cacheKey = `${route}:${etag || crypto.createHash('sha256').update(body).digest('hex')}`;
+      const { data, encoding } = encodeBody(
+        cacheKey,
+        body,
+        resource.contentType,
+        request.headers['accept-encoding'],
+        route === '/client.wasm',
+      );
+      if (encoding) {
+        headers['Content-Encoding'] = encoding;
+        headers.Vary = 'Accept-Encoding';
+      }
       response.writeHead(200, {
         ...headers,
-        'Content-Length': body.length,
+        'Content-Length': data.length,
       });
-      response.end(request.method === 'HEAD' ? undefined : body);
+      response.end(request.method === 'HEAD' ? undefined : data);
     } catch {
       response.writeHead(500).end('Missing preview resource');
     }
@@ -263,7 +325,8 @@ export async function startWorldHost({
     let origin;
     try {
       if (!request.headers.host) throw new Error('Missing Host');
-      origin = new URL(`http://${request.headers.host}`).origin;
+      const proto = String(request.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
+      origin = new URL(`${proto}://${request.headers.host}`).origin;
     } catch {
       fail('403 Forbidden');
       return;
@@ -414,6 +477,10 @@ export async function startWorldHost({
               try {
                 const item = JSON.parse(line);
                 if (item.event === 'rift-rewards') riftPublicKey = item.publicKey;
+                if (item.event === 'rift-admin') {
+                  console.log(`Rift admin panel: http://localhost:${server.address().port}/rift-admin`);
+                  console.log(`Rift admin token: ${item.token}`);
+                }
                 if (item.event === 'server-shutdown') shutdownRequested = true;
                 if (
                   !started &&

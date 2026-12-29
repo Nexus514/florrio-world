@@ -1,4 +1,5 @@
 #include "app/session.hpp"
+#include "core/json.hpp"
 #include "wire/localized_chat.hpp"
 #include "app/session_profile.hpp"
 #include "app/world_projection.hpp"
@@ -18,8 +19,16 @@ std::uint32_t remaining_rift_seconds(double elapsed) {
 }
 bool Sessions::join_rift(LogicalSession& state) {
   if (!rift_mode()) return true;
-  if (rift_ended_ || rift_elapsed_ >= 600 || rift_players_.contains(state.account) ||
-      rift_players_.size() >= 150) return false;
+  const auto [start_min, start_biome] = guests_.rift_starting_config();
+  if (!rift_started_) {
+    const double dur = static_cast<double>(limits::rift_duration_seconds);
+    rift_start_elapsed_ = std::clamp(dur - start_min * 60.0, 0.0, dur);
+    rift_elapsed_ = rift_start_elapsed_;
+    const auto rem_min = static_cast<unsigned>(std::ceil(std::max(0.0, dur - rift_elapsed_) / 60.0));
+    rift_ending_notice_ = rem_min <= 5 ? rem_min : 0u;
+  }
+  if (rift_ended_ || (rift_elapsed_ - rift_start_elapsed_) >= 600 ||
+      rift_players_.contains(state.account) || rift_players_.size() >= 150) return false;
   RiftPlayer participant;
   participant.identity = state.identity;
   rift_players_.emplace(state.account, std::move(participant));
@@ -27,6 +36,30 @@ bool Sessions::join_rift(LogicalSession& state) {
   state.rift = true;
   state.rift_seconds = rift_elapsed_;
   state.rift_time_left = remaining_rift_seconds(rift_elapsed_);
+  if (router_) {
+    const double sh = guests_.rift_starting_shield();
+    const double imm = guests_.rift_starting_immunity();
+    if (start_biome != "br/main" && router_->maps().contains(start_biome)) {
+      if (router_->rift_move(state.account, core::ConnectionId(state.control_connection), start_biome)) {
+        if (auto* dest = router_->world_for(state.account)) {
+          state.world = dest;
+          dest->set_rift_elapsed(rift_elapsed_);
+          dest->set_rift_starting_shield(sh);
+          dest->set_rift_spawn_immunity(imm);
+          dest->enqueue_name(state.account, state.name);
+          dest->enqueue_loadout(state.account, world_loadout(state.equipment));
+          dest->set_rift_slots(state.account, guests_.equipment_slots(state.identity));
+          dest->enqueue_level(state.account, 1);
+        }
+      }
+    }
+    for (const auto& [route, instance] : router_->worlds()) {
+      (void)route;
+      instance->set_rift_starting_shield(sh);
+      instance->set_rift_spawn_immunity(imm);
+      instance->set_rift_elapsed(rift_elapsed_);
+    }
+  }
   return true;
 }
 bool Sessions::revive_rift(LogicalSession& state) {
@@ -92,11 +125,13 @@ void Sessions::rift_death(world::WorldInstance& instance, const world::RiftDeath
 void Sessions::end_rift(std::optional<core::AccountId> winner) {
   if (rift_ended_) return;
   rift_ended_ = true;
+  rift_ended_at_ = rift_elapsed_;
   broadcast_chat(wire::localized_notice("Chat/MatchEnded"));
   if (winner) {
     const auto name = guests_.name(rift_players_.at(*winner).identity);
     broadcast_chat(wire::localized_notice("Chat/MatchWinner", {std::string_view(name)}));
   }
+  broadcast_notice("New Rift starting in 3 seconds...", {255, 225, 80});
   for (auto& [account, participant] : rift_players_) {
     if (participant.left) continue;
     const auto current = by_identity_.find(participant.identity);
@@ -110,20 +145,6 @@ void Sessions::end_rift(std::optional<core::AccountId> winner) {
     participant.revive_at = -1;
     state->rift_revive_pending = false;
     state->rift_eliminated = !participant.winner;
-    if (!router_ || !router_->rift_destination(account, core::ConnectionId(state->control_connection),
-                                               participant.winner)) continue;
-    auto* target = router_->world_for(account);
-    target->enqueue_name(account, state->name);
-    target->enqueue_loadout(account, world_loadout(state->equipment));
-    target->set_rift_slots(account, guests_.equipment_slots(participant.identity));
-    target->enqueue_level(account, 1);
-    if (participant.winner) {
-      const auto basic = target->spawn_drop(world::Petal::basic, world::Rarity::super,
-                                            {1536, 3072}, account);
-      const auto crown = target->spawn_drop(world::Petal::champion_crown, world::Rarity::unique,
-                                            {2560, 3072}, account);
-      target->profile(basic)->lifetime = target->profile(crown)->lifetime = 0;
-    }
   }
 }
 void Sessions::update_rift(double dt) {
@@ -132,6 +153,8 @@ void Sessions::update_rift(double dt) {
   rift_elapsed_ += dt;
   for (const auto& [route, instance] : router_->worlds()) {
     instance->set_rift_elapsed(rift_elapsed_);
+    instance->set_rift_starting_shield(guests_.rift_starting_shield());
+    instance->set_rift_spawn_immunity(guests_.rift_starting_immunity());
     for (const auto& death : instance->take_rift_deaths()) rift_death(*instance, death);
   }
   auto board = std::make_shared<world::HelScoreboard>();
@@ -252,16 +275,249 @@ bool Sessions::acknowledge_rift_receipt(const std::string& identity) {
 }
 bool Sessions::rift_shutdown_ready() const {
   if (!rift_mode() || !rift_started_ || !rift_ended_) return false;
-  for (const auto& [account, player] : rift_players_) {
-    // Keep in-memory receipts available until their recipients acknowledge delivery.
-    if (!player.receipt.empty() && !player.receipt_ack) return false;
-    const auto current = by_identity_.find(player.identity);
-    const auto state = current == by_identity_.end() ? nullptr : current->second.lock();
-    if (!state || state->connections.empty() || state->rift_close) continue;
-    // A dead player remains in-game until Continue's start page is consumed.
-    if (state->playing || state->start_page_pending ||
-        state->last_confirmed_tick < state->receipt_floor) return false;
+  return rift_ended_at_ >= 0 && rift_elapsed_ >= rift_ended_at_ + 3.0;
+}
+namespace {
+bool rift_ci_eq(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    const auto ca = static_cast<unsigned char>(a[i]);
+    const auto cb = static_cast<unsigned char>(b[i]);
+    const auto la = (ca >= 'A' && ca <= 'Z') ? static_cast<unsigned char>(ca + 32) : ca;
+    const auto lb = (cb >= 'A' && cb <= 'Z') ? static_cast<unsigned char>(cb + 32) : cb;
+    if (la != lb) return false;
   }
+  return true;
+}
+bool rift_target_matches(std::string_view target, const std::string& public_id,
+                         const std::string& name) {
+  if (target == "*") return true;
+  if (target == public_id) return true;
+  if (rift_ci_eq(target, name)) return true;
+  if (!target.empty() && name.ends_with("#" + std::string(target))) return true;
+  return false;
+}
+}
+std::string Sessions::rift_admin_state_json() const {
+  std::string out = "{\"started\":";
+  out += rift_started_ ? "true" : "false";
+  out += ",\"ended\":";
+  out += rift_ended_ ? "true" : "false";
+  out += ",\"elapsedSeconds\":" + std::to_string(rift_elapsed_);
+  out += ",\"durationSeconds\":" + std::to_string(limits::rift_duration_seconds);
+  const auto rem = rift_ended_ ? 0u : remaining_rift_seconds(rift_elapsed_);
+  out += ",\"remainingSeconds\":" + std::to_string(rem);
+  out += ",\"maps\":[";
+  bool first_map = true;
+  if (router_) {
+    for (const auto& [id, resource] : router_->maps()) {
+      (void)resource;
+      if (!first_map) out += ",";
+      first_map = false;
+      out += core::quote_json(id);
+    }
+  }
+  out += "],\"players\":[";
+  bool first_player = true;
+  for (const auto& [account, participant] : rift_players_) {
+    if (!first_player) out += ",";
+    first_player = false;
+    const auto current = by_identity_.find(participant.identity);
+    const auto state = current == by_identity_.end() ? nullptr : current->second.lock();
+    auto* instance = router_ ? router_->world_for(account) : nullptr;
+    const auto* player = instance ? instance->players().find_account(account) : nullptr;
+    const bool alive = player && player->phase == sim::PlayerPhase::alive;
+    const auto name = guests_.name(participant.identity);
+    const auto pub_id = store::public_account_id(participant.identity);
+    const auto map_id = (state && state->world) ? state->world->map().map_id()
+                        : (instance ? instance->map().map_id() : std::string{});
+    const auto slots = guests_.equipment_slots(participant.identity);
+    const auto score = guests_.experience(participant.identity);
+    out += "{\"id\":" + core::quote_json(pub_id);
+    out += ",\"name\":" + core::quote_json(name);
+    out += ",\"map\":" + core::quote_json(map_id);
+    out += ",\"alive\":" + std::string(alive ? "true" : "false");
+    out += ",\"left\":" + std::string(participant.left ? "true" : "false");
+    out += ",\"winner\":" + std::string(participant.winner ? "true" : "false");
+    out += ",\"score\":" + std::to_string(score);
+    out += ",\"slots\":" + std::to_string(slots);
+    out += ",\"equipment\":[";
+    const auto eq = guests_.equipment(participant.identity);
+    for (std::size_t i = 0; i < eq.size(); ++i) {
+      if (i) out += ",";
+      out += "{\"slot\":" + std::to_string(eq[i].slot) +
+             ",\"type\":" + std::to_string(eq[i].type) +
+             ",\"rarity\":" + std::to_string(eq[i].rarity) + "}";
+    }
+    out += "]}";
+  }
+  const auto [s_min, s_biome] = guests_.rift_starting_config();
+  const auto [s_slots, s_eq] = guests_.rift_starting_loadout();
+  out += "],\"startMinutes\":" + std::to_string(s_min) +
+         ",\"startBiome\":" + core::quote_json(s_biome) +
+         ",\"startingShield\":" + std::to_string(guests_.rift_starting_shield()) +
+         ",\"spawnImmunitySeconds\":" + std::to_string(guests_.rift_starting_immunity()) +
+         ",\"startingSlots\":" + std::to_string(s_slots) + ",\"startingLoadout\":[";
+  for (std::size_t i = 0; i < s_eq.size(); ++i) {
+    if (i) out += ",";
+    out += "{\"slot\":" + std::to_string(s_eq[i].slot) +
+           ",\"type\":" + std::to_string(s_eq[i].type) +
+           ",\"rarity\":" + std::to_string(s_eq[i].rarity) + "}";
+  }
+  out += "]}";
+  return out;
+}
+bool Sessions::rift_admin_set_remaining(double remaining_seconds) {
+  if (!rift_mode() || rift_ended_ || !std::isfinite(remaining_seconds)) return false;
+  const double duration = static_cast<double>(limits::rift_duration_seconds);
+  const double clamped = std::clamp(remaining_seconds, 0.0, duration);
+  rift_elapsed_ = duration - clamped;
+  const auto minute = static_cast<unsigned>(std::ceil(clamped / 60.0));
+  rift_ending_notice_ = minute <= 5 ? minute : 0u;
+  if (router_) {
+    for (const auto& [route, instance] : router_->worlds()) {
+      (void)route;
+      instance->set_rift_elapsed(rift_elapsed_);
+    }
+  }
+  const auto left = remaining_rift_seconds(rift_elapsed_);
+  for (const auto& [account, participant] : rift_players_) {
+    (void)account;
+    const auto current = by_identity_.find(participant.identity);
+    if (current != by_identity_.end()) {
+      if (const auto state = current->second.lock()) {
+        state->rift_seconds = rift_elapsed_;
+        state->rift_time_left = left;
+      }
+    }
+  }
+  return true;
+}
+bool Sessions::rift_admin_set_loadout(const std::string& target,
+                                      const std::vector<store::EquipmentEntry>& items) {
+  if (!rift_mode()) return false;
+  bool any = false;
+  for (const auto& [account, participant] : rift_players_) {
+    const auto pub_id = store::public_account_id(participant.identity);
+    const auto name = guests_.name(participant.identity);
+    if (!rift_target_matches(target, pub_id, name)) continue;
+    if (!guests_.rift_set_loadout(participant.identity, items)) continue;
+    any = true;
+    const auto current = by_identity_.find(participant.identity);
+    const auto state = current == by_identity_.end() ? nullptr : current->second.lock();
+    if (state) {
+      state->equipment = {};
+      for (const auto& item : guests_.equipment(state->identity)) {
+        state->equipment.at(item.slot) = {item.type, static_cast<std::uint8_t>(item.rarity)};
+      }
+      if (state->world) {
+        state->world->set_rift_slots(account, guests_.equipment_slots(participant.identity));
+        state->world->enqueue_loadout(account, world_loadout(state->equipment));
+      }
+      refresh_admin_profile(participant.identity);
+    }
+  }
+  return any;
+}
+bool Sessions::rift_admin_move_player(const std::string& target, const std::string& map_id) {
+  if (!rift_mode() || !router_ || !map_id.starts_with("br/")) return false;
+  if (!router_->maps().contains(map_id)) return false;
+  bool any = false;
+  for (const auto& [account, participant] : rift_players_) {
+    if (participant.left) continue;
+    const auto pub_id = store::public_account_id(participant.identity);
+    const auto name = guests_.name(participant.identity);
+    if (!rift_target_matches(target, pub_id, name)) continue;
+    const auto current = by_identity_.find(participant.identity);
+    const auto state = current == by_identity_.end() ? nullptr : current->second.lock();
+    if (!state || state->connections.empty() || !state->playing) continue;
+    if (!router_->rift_move(account, core::ConnectionId(state->control_connection), map_id))
+      continue;
+    any = true;
+    auto* dest = router_->world_for(account);
+    if (dest) {
+      dest->set_rift_elapsed(rift_elapsed_);
+    }
+  }
+  return any;
+}
+bool Sessions::rift_admin_set_starting_loadout(
+    const std::vector<store::EquipmentEntry>& items) {
+  if (!rift_mode()) return false;
+  return guests_.rift_set_starting_loadout(items);
+}
+bool Sessions::rift_admin_set_starting_shield(double value) {
+  if (!rift_mode()) return false;
+  if (!guests_.rift_set_starting_shield(value)) return false;
+  if (router_) {
+    for (const auto& [route, instance] : router_->worlds()) {
+      (void)route;
+      instance->set_rift_starting_shield(value);
+    }
+  }
+  return true;
+}
+bool Sessions::rift_admin_set_starting_config(std::optional<double> minutes,
+                                                const std::optional<std::string>& biome) {
+  if (!rift_mode()) return false;
+  if (biome && router_ && !router_->maps().contains(*biome)) return false;
+  if (!guests_.rift_set_starting_config(minutes, biome)) return false;
+  if (!rift_started_ && minutes) {
+    const double dur = static_cast<double>(limits::rift_duration_seconds);
+    rift_start_elapsed_ = std::clamp(dur - (*minutes) * 60.0, 0.0, dur);
+    rift_elapsed_ = rift_start_elapsed_;
+    if (router_) {
+      for (const auto& [route, instance] : router_->worlds()) {
+        (void)route;
+        instance->set_rift_elapsed(rift_elapsed_);
+      }
+    }
+  }
+  return true;
+}
+std::size_t Sessions::rift_admin_broadcast(std::string_view message,
+                                           std::array<std::uint8_t, 3> color) {
+  if (!rift_mode()) return 0;
+  return broadcast_notice(message, color);
+}
+bool Sessions::rift_admin_set_starting_immunity(double seconds) {
+  if (!rift_mode()) return false;
+  if (!guests_.rift_set_starting_immunity(seconds)) return false;
+  if (router_) {
+    for (const auto& [route, instance] : router_->worlds()) {
+      (void)route;
+      instance->set_rift_spawn_immunity(seconds);
+    }
+  }
+  return true;
+}
+bool Sessions::rift_admin_end(const std::string& winner_target) {
+  if (!rift_mode() || rift_ended_) return false;
+  std::optional<core::AccountId> winner;
+  if (!winner_target.empty()) {
+    for (const auto& [account, participant] : rift_players_) {
+      if (rift_target_matches(winner_target, store::public_account_id(participant.identity),
+                              guests_.name(participant.identity))) {
+        winner = account;
+        break;
+      }
+    }
+  } else {
+    std::int64_t best = -1;
+    for (const auto& [account, participant] : rift_players_) {
+      if (participant.left) continue;
+      auto* instance = router_ ? router_->world_for(account) : nullptr;
+      const auto* player = instance ? instance->players().find_account(account) : nullptr;
+      if (!player || player->phase != sim::PlayerPhase::alive) continue;
+      const auto score = guests_.experience(participant.identity);
+      if (score > best) {
+        best = score;
+        winner = account;
+      }
+    }
+  }
+  rift_started_ = true;
+  end_rift(winner);
   return true;
 }
 }  // namespace florr::app

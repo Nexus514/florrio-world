@@ -93,7 +93,7 @@ export async function createResources(manifest) {
   const home = { path: 'web/index.html', contentType: 'text/html; charset=utf-8' };
   resources.set('/', home);
   resources.set('/index.html', home);
-  for (const file of ['register', 'admin', 'mobs', 'unique', 'report-bug', 'rift-redeem']) {
+  for (const file of ['register', 'admin', 'mobs', 'unique', 'report-bug', 'rift-redeem', 'rift-admin']) {
     const resource = { path: `web/${file}.html`, contentType: 'text/html; charset=utf-8' };
     for (const route of [`/${file}`, `/${file}/`, `/${file}.html`]) resources.set(route, resource);
   }

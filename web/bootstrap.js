@@ -49,18 +49,13 @@
         if (!['http:', 'https:'].includes(destination.protocol) || destination.username ||
             destination.password) return;
         destination.hash = new URLSearchParams({ riftReward: receipt }).toString();
-        if (policy.mainUrl) {
-          await window.fetch('/world/rift/reward/ack', { method: 'POST', headers });
-        }
+        await window.fetch('/world/rift/reward/ack', { method: 'POST', headers });
         finished = true;
         window.location.replace(destination.href);
       } catch { /* Retry while the receipt remains in the match's memory. */ }
       finally { busy = false; }
     }
-    return () => {
-      window.setInterval(poll, 250);
-      void poll();
-    };
+    return () => {};
   }
 
   function createLoadingProgress() {
@@ -212,7 +207,7 @@
   async function start() {
     const policyResponse = await window.fetch('/world/accounts/policy', {
       cache: 'no-store',
-      credentials: 'omit',
+      credentials: 'same-origin',
       referrerPolicy: 'no-referrer',
     });
     if (!policyResponse.ok) {
@@ -256,7 +251,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
         cache: 'no-store',
-        credentials: 'omit',
+        credentials: 'same-origin',
         referrerPolicy: 'no-referrer',
       });
       if (!response.ok) {

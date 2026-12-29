@@ -111,8 +111,11 @@ void WorldInstance::update_mob_attack(core::EntityId entity, EntityProfile& mob,
         const auto kind = mob.mob == Mob::spider_mecha ? Petal::electric_web : Petal::web;
         const auto* rules = definition_for_rarity(kind, mob.rarity);
         const double damage = rarity_attribute(rules, "damage_per_second_lightning", 0);
+        // LOCAL: enlarged Super Spider giant web
+        const double giant_web_radius =
+            std::max(1000.0, value.mechanic("giantWebRadius", 1000.0));
         const auto patch =
-            spawn_ground_petal(kind, mob.rarity, origin, value.mechanic("giantWebRadius", 500),
+            spawn_ground_petal(kind, mob.rarity, origin, giant_web_radius,
                                value.mechanic("giantWebLifetime", 10), damage);
         if (auto* web = profile(patch)) {
           web->hostile = !mob.owner.valid();
@@ -121,7 +124,7 @@ void WorldInstance::update_mob_attack(core::EntityId entity, EntityProfile& mob,
           web->native_web = true;
           web->projectile_source = entity;
         }
-        record(event::MobGiantWeb{value.mechanic("giantWebRadius", 500)},
+        record(event::MobGiantWeb{giant_web_radius},
                entity, mob.owner_life, origin);
       }
       brain.special_until = 0;
@@ -159,8 +162,12 @@ bool WorldInstance::MobAttack::shooter_special() {
           const auto* value = world.profile(child);
           return !value || value->health <= 0;
         });
-        if (brain.summons.size() <
-            static_cast<std::size_t>(behavior.mechanic("maxSummons", 2))) {
+        // LOCAL: hornet summon cap 6
+        const std::size_t max_summons =
+            mob.mob == Mob::hornet
+                ? 6
+                : static_cast<std::size_t>(behavior.mechanic("maxSummons", 2));
+        if (brain.summons.size() < max_summons) {
           brain.shooter_special = ShooterSpecial::summon;
           brain.special_started = world.elapsed_ + behavior.mechanic("summonWindupSeconds", .8);
           brain.special_until = brain.special_started;
@@ -442,7 +449,11 @@ void WorldInstance::MobAttack::fire_missiles(const MobAbility& ability, double r
 }
 
 void WorldInstance::MobAttack::recoil(core::Vec2 aim, double impulse) {
-  if (impulse < 0) impulse = behavior.mechanic("missileRecoil", 140);
+  // LOCAL: stronger Hel Wasp shotgun recoil
+  if (impulse < 0) {
+    impulse = mob.mob == Mob::wasp_hel ? 1400.0
+                                       : behavior.mechanic("missileRecoil", 140);
+  }
   if (impulse <= 0) {
     return;
   }
@@ -495,7 +506,8 @@ void WorldInstance::MobAttack::laser(const MobAbility& ability, double range) {
     const auto end = origin + heading * beam_range;
     const InteractionRules interactions(world);
     const auto source = AttackSource::owned_or_wild(mob.owner);
-    const double half_width = behavior.mechanic("laserHalfWidth", 42);
+    // LOCAL: match Mecha Crab laser hitbox half-width to drawn head (4.0 vs fallback 42)
+    const double half_width = behavior.mechanic("laserHalfWidth", 4.0);
     world.entity_query_->query(
         {std::min(origin.x, end.x) - half_width, std::min(origin.y, end.y) - half_width,
          std::max(origin.x, end.x) + half_width, std::max(origin.y, end.y) + half_width},
@@ -747,8 +759,12 @@ void WorldInstance::MobAttack::psionic(const MobAbility& ability) {
     if (!player_body) {
       continue;
     }
+    // LOCAL: stackable psionic disabled slots
+    const auto existing_it = world.psionic_slots_.find(player.life);
+    const std::size_t already_count =
+        existing_it != world.psionic_slots_.end() ? existing_it->second.size() : 0;
     if ((player_body->position - origin).length() > radius || world.petals_disabled(player.life) ||
-        world.psionic_slots_.contains(player.life)) {
+        already_count >= 7) {
       continue;
     }
     // Super+ Overmind targets one occupied slot. Copies share the same draw
@@ -758,7 +774,16 @@ void WorldInstance::MobAttack::psionic(const MobAbility& ability) {
     const auto equipped = world.petal_indices(player.life);
     for (const auto i : equipped) {
       const auto& slot = world.petal_slots_[i];
-      if (slot.loadout_slot < active_loadout_slots &&
+      bool slot_already_disabled = false;
+      if (existing_it != world.psionic_slots_.end()) {
+        for (const auto& entry : existing_it->second) {
+          if (entry.index == slot.loadout_slot) {
+            slot_already_disabled = true;
+            break;
+          }
+        }
+      }
+      if (slot.loadout_slot < active_loadout_slots && !slot_already_disabled &&
           slot.copy_index == 0 && world.petal_enabled(slot)) {
         candidates[count++] = slot.loadout_slot;
       }
@@ -767,8 +792,10 @@ void WorldInstance::MobAttack::psionic(const MobAbility& ability) {
       continue;
     }
     const auto index = candidates[world.rng_.uniform_u64(core::RngStream::effects) % count];
-    // LOCAL-CHOICE: retain the previous two-second minimum as the disable duration.
-    world.psionic_slots_.emplace(player.life, DisabledSlot{index, world.elapsed_ + 2.0});
+    const double disable_seconds =
+        ability.duration_seconds > 0 ? ability.duration_seconds : 45.0;
+    world.psionic_slots_[player.life].push_back(
+        DisabledSlot{index, world.elapsed_ + disable_seconds});
     for (const auto i : equipped) {
       auto& slot = world.petal_slots_[i];
       if (slot.loadout_slot == index) {

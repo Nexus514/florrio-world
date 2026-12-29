@@ -514,6 +514,19 @@ class Sessions {
   }
   [[nodiscard]] std::string rift_receipt(const std::string& identity) const;
   bool acknowledge_rift_receipt(const std::string& identity);
+  [[nodiscard]] std::string rift_admin_state_json() const;
+  bool rift_admin_set_remaining(double remaining_seconds);
+  bool rift_admin_set_loadout(const std::string& target,
+                              const std::vector<store::EquipmentEntry>& items);
+  bool rift_admin_move_player(const std::string& target, const std::string& map_id);
+  bool rift_admin_end(const std::string& winner_target);
+  bool rift_admin_set_starting_loadout(const std::vector<store::EquipmentEntry>& items);
+  bool rift_admin_set_starting_shield(double value);
+  bool rift_admin_set_starting_immunity(double seconds);
+  bool rift_admin_set_starting_config(std::optional<double> minutes,
+                                      const std::optional<std::string>& biome);
+  std::size_t rift_admin_broadcast(std::string_view message,
+                                   std::array<std::uint8_t, 3> color);
 
  private:
   friend class Session;
@@ -543,6 +556,8 @@ class Sessions {
   std::map<core::AccountId, RiftPlayer> rift_players_;
   bool rift_started_{}, rift_ended_{};
   double rift_elapsed_{};
+  double rift_start_elapsed_{};
+  double rift_ended_at_{-1};
   unsigned rift_ending_notice_{};
   std::function<std::string(std::uint32_t, int)> rift_reward_issuer_;
   std::vector<bool> rift_pickups(std::span<const world::PickupRequest> pickups);

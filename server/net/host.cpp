@@ -129,6 +129,7 @@ struct Host {
   std::unique_ptr<florr::auth::RiftRewardSigner> rift_signer;
   std::string rift_trusted_keys = environment("WORLD_RIFT_PUBLIC_KEYS");
   std::string rift_main_url = environment("WORLD_RIFT_MAIN_URL");
+  std::string rift_admin_token;
   Host(const asio::ip::address& address, unsigned short port, std::filesystem::path database,
        std::string origin, const florr::app::StartupIdentity& startup,
        std::size_t world_threads = 0, bool pipeline = true)
@@ -147,8 +148,14 @@ struct Host {
       sessions.set_rift_reward_issuer([this](auto type, auto rarity) {
         return rift_signer->issue(type, rarity);
       });
+      rift_admin_token = environment("WORLD_RIFT_ADMIN_TOKEN");
+      if (rift_admin_token.empty()) {
+        rift_admin_token = florr::core::random_token();
+      }
       std::cout << "{\"event\":\"rift-rewards\",\"publicKey\":"
                 << florr::core::quote_json(rift_signer->public_key()) << "}" << std::endl;
+      std::cout << "{\"event\":\"rift-admin\",\"token\":"
+                << florr::core::quote_json(rift_admin_token) << "}" << std::endl;
     }
     florr::world::CombatRules combat_rules;
     combat_rules.orbit_speed = startup.rules.numeric_parameter("combat.orbit_speed");
@@ -875,6 +882,22 @@ void Connection::dispatch_request(std::chrono::steady_clock::time_point retry_un
        florr::net::is_bug_route(target) || path == "/world/unique" ||
        path.starts_with("/world/mobs"))) {
     respond(404, "{\"error\":\"unknown-route\"}");
+    return;
+  }
+  if (self->host.startup.rift && path.starts_with("/world/rift/admin/")) {
+    self->host.at_boundary([self, method = std::string(method), path = std::string(path),
+                            authorization = std::string(authorization),
+                            type = std::string(type)] {
+      if (self->stopped) return;
+      try {
+        auto result = florr::net::handle_rift_admin_request(
+            method, path, authorization, type, self->request.body(), self->host.guests,
+            self->host.sessions, self->host.rift_admin_token);
+        self->respond(result.status, std::move(result.body));
+      } catch (const std::exception&) {
+        self->respond(500, "{\"error\":\"rift-admin-error\"}");
+      }
+    });
     return;
   }
   if (path.starts_with("/world/rift/")) {

@@ -70,6 +70,10 @@ const errors = {
   'no-scheduled-action': '当前没有计划中的重启或关服任务。',
   'cannot-demote-self': '不能撤销自己的管理员权限。',
   'cannot-kick-self': '不能踢出当前正在操作的自己。',
+  'cannot-delete-self': '不能删除当前正在操作的自己。',
+  'cannot-delete-admin': '不能删除管理员账号，请先撤销管理员权限。',
+  'account-has-audit-logs': '该账号有管理员操作记录，无法删除。',
+  'account-has-bug-rewards': '该账号关联了不可删除的 Bug 奖励记录，无法删除。',
   'player-offline': '目标玩家当前不在线。',
   'player-not-playing': '目标玩家尚未进入地图。',
   'player-not-alive': '目标玩家当前未处于存活状态。',
@@ -291,13 +295,26 @@ function renderUsers() {
     if (!user.online && user.map) map.title = '最后所在地图：' + user.map;
     cell(row, user.guild ? `[${user.guild.tag}] ${user.guild.name}` : '—');
     cell(row, user.level, 'number');
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:6px;align-items:center;';
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.disabled = state.saving;
     edit.textContent = '编辑';
     edit.setAttribute('aria-label', `编辑 ${user.name || user.id.slice(0, 12)}`);
     edit.addEventListener('click', () => selectUser(user.id));
-    cell(row, '').append(edit);
+    actions.append(edit);
+    const canDelete = !user.isAdmin && !(state.selfId && user.id === state.selfId);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'danger';
+    del.disabled = state.saving || !canDelete;
+    del.textContent = '删除';
+    del.title = canDelete ? '永久删除该账号' : '不能删除自己或管理员账号';
+    del.setAttribute('aria-label', `删除 ${user.name || user.id.slice(0, 12)}`);
+    del.addEventListener('click', () => deleteUserAccount(user));
+    actions.append(del);
+    cell(row, '').append(actions);
     tbody.append(row);
   }
   $('empty-users').hidden = filtered.length > 0;
@@ -1111,6 +1128,12 @@ function renderUserOps() {
   $('user-op-map').disabled = state.saving || !online;
   $('user-op-teleport').disabled = state.saving || !online;
   $('user-op-reset-talents').disabled = state.saving;
+  const deleteBtn = $('user-op-delete');
+  if (deleteBtn) {
+    const canDelete = !user.isAdmin && !isSelf;
+    deleteBtn.disabled = state.saving || !canDelete;
+    deleteBtn.title = canDelete ? '永久删除账号及全部存档数据' : '不能删除自己或管理员账号';
+  }
   const toggleAdmin = $('user-op-toggle-admin');
   toggleAdmin.textContent = user.isAdmin ? '撤销管理员' : '设为管理员';
   toggleAdmin.classList.toggle('danger', Boolean(user.isAdmin));
@@ -1181,6 +1204,39 @@ $('user-op-teleport')?.addEventListener('click', () => {
     (r) => `已传送至 ${mapName(r.map)}（#${r.auditId}）。`,
   );
 });
+// LOCAL: admin delete account
+async function deleteUserAccount(user) {
+  if (!user || state.saving) return;
+  const label = `${user.name || '未命名用户'} (${user.id.slice(0, 12)})`;
+  if (!window.confirm(`确定永久删除账号 ${label} 吗？\n\n这会删除该账号的全部花瓣、进度与登录数据，且无法撤销！`)) {
+    return;
+  }
+  state.saving = true;
+  renderUserOps();
+  renderUsers();
+  message('user-ops-status', '');
+  try {
+    const result = await api(`users/${user.id}/delete`, { method: 'POST', body: '{}' });
+    const note = `已删除账号 ${label}（#${result.auditId}）。`;
+    toast(note);
+    if (state.user?.id === user.id) {
+      ++selection;
+      state.user = null;
+      $('editor-content').hidden = true;
+      $('editor-placeholder').hidden = false;
+    }
+    await refreshUsers();
+  } catch (error) {
+    message('user-ops-status', error.message, true);
+    toast(error.message, true);
+  } finally {
+    state.saving = false;
+    renderUserOps();
+    renderUsers();
+  }
+}
+$('user-op-delete')?.addEventListener('click', () => deleteUserAccount(state.user));
+
 $('user-op-reset-talents')?.addEventListener('click', () =>
   runUserOp(
     'reset-talents',
@@ -2283,6 +2339,7 @@ const auditActionLabels = {
   heal_map: '全图治疗',
   pyramid_shift: '金字塔换图',
   kick: '踢出玩家',
+  delete_account: '删除账号',
   kill_player: '击杀玩家',
   heal_player: '玩家治疗',
   teleport: '传送玩家',

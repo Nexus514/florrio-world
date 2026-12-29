@@ -493,6 +493,85 @@ AdminResult Guests::admin_reset_talents(const std::string& actor, const std::str
   return {true, {}, audit_id};
 }
 
+// LOCAL: admin delete account
+AdminResult Guests::admin_delete_user(const std::string& actor, const std::string& account) {
+  if (memory_) return {false, "unavailable-in-rift"};
+  std::lock_guard lock(mutex_);
+  Transaction transaction(db_);
+  if (!administrator(db_, actor)) return {false, "admin-required"};
+  if (account == actor) return {false, "cannot-delete-self"};
+  Statement find(db_,
+                 "SELECT COALESCE(p.name,''),g.is_admin FROM guests g "
+                 "LEFT JOIN profiles p ON p.account=g.token WHERE g.token=?1",
+                 account);
+  if (find.step() != SQLITE_ROW) return {false, "unknown-user"};
+  const auto target_name = column_text(find.value, 0);
+  const bool target_admin = sqlite3_column_int64(find.value, 1) != 0;
+  if (target_admin) return {false, "cannot-delete-admin"};
+  {
+    Statement audit_ref(db_, "SELECT 1 FROM admin_audit_logs WHERE actor=?1 LIMIT 1", account);
+    if (audit_ref.step() == SQLITE_ROW) return {false, "account-has-audit-logs"};
+  }
+  {
+    Statement reward_ref(
+        db_, "SELECT 1 FROM bug_rewards WHERE account=?1 OR administrator=?1 LIMIT 1", account);
+    if (reward_ref.step() == SQLITE_ROW) return {false, "account-has-bug-rewards"};
+  }
+  const auto public_id = public_account_id(account);
+  // Transfer or delete guilds led by this account before removing guild_members.
+  std::vector<std::string> led_guilds;
+  {
+    Statement q(db_, "SELECT id FROM guilds WHERE leader=?1", account);
+    while (q.step() == SQLITE_ROW) led_guilds.push_back(column_text(q.value, 0));
+  }
+  for (const auto& guild_id : led_guilds) {
+    Statement next(
+        db_, "SELECT account FROM guild_members WHERE guild_id=?1 AND account<>?2 LIMIT 1",
+        guild_id, account);
+    if (next.step() == SQLITE_ROW) {
+      run(db_, "UPDATE guilds SET leader=?2 WHERE id=?1", guild_id, column_text(next.value, 0));
+    } else {
+      run(db_, "DELETE FROM guilds WHERE id=?1", guild_id);
+    }
+  }
+  run(db_, "DELETE FROM guild_officers WHERE account=?1", account);
+  run(db_, "DELETE FROM guild_invites WHERE account=?1", account);
+  run(db_, "DELETE FROM guild_members WHERE account=?1", account);
+  run(db_, "DELETE FROM bug_replies WHERE account=?1", account);
+  run(db_, "DELETE FROM bug_reports WHERE account=?1", account);
+  run(db_, "DELETE FROM blocked_accounts WHERE account=?1 OR target=?1", account);
+  run(db_, "DELETE FROM locked_shop_offers WHERE account=?1", account);
+  run(db_, "DELETE FROM locked_shops WHERE account=?1", account);
+  run(db_, "DELETE FROM saved_loadout_equipment WHERE account=?1", account);
+  run(db_, "DELETE FROM saved_loadouts WHERE account=?1", account);
+  run(db_, "DELETE FROM talent_presets WHERE account=?1", account);
+  run(db_, "DELETE FROM player_ui_preferences WHERE account=?1", account);
+  run(db_, "DELETE FROM player_setting_fields WHERE account=?1", account);
+  run(db_, "DELETE FROM player_settings WHERE account=?1", account);
+  run(db_, "DELETE FROM social_settings WHERE account=?1", account);
+  run(db_, "DELETE FROM talents WHERE account=?1", account);
+  run(db_, "DELETE FROM visited_maps WHERE account=?1", account);
+  run(db_, "DELETE FROM mob_defeats WHERE account=?1", account);
+  run(db_, "DELETE FROM passkeys WHERE account=?1", account);
+  run(db_, "DELETE FROM account_bonus WHERE account=?1", account);
+  run(db_, "DELETE FROM account_passwords WHERE account=?1", account);
+  run(db_, "DELETE FROM account_tokens WHERE account=?1", account);
+  run(db_, "DELETE FROM npc_accounts WHERE account=?1", account);
+  run(db_, "DELETE FROM forged_uniques WHERE owner=?1", account);
+  run(db_, "DELETE FROM hel_confinement WHERE account=?1", account);
+  run(db_, "DELETE FROM rift_rewards WHERE account=?1", account);
+  run(db_, "DELETE FROM equipment WHERE account=?1", account);
+  run(db_, "DELETE FROM inventory WHERE account=?1", account);
+  run(db_, "DELETE FROM world_progress WHERE account=?1", account);
+  run(db_, "DELETE FROM account_bans WHERE account=?1", account);
+  run(db_, "DELETE FROM profiles WHERE account=?1", account);
+  run(db_, "DELETE FROM guests WHERE token=?1", account);
+  const auto audit_id = insert_audit_row(db_, actor, "delete_account", "删除账号（含全部存档数据）",
+                                         public_id, target_name, false, "");
+  transaction.commit();
+  return {true, {}, audit_id};
+}
+
 StarterGrant Guests::starter_grant() const {
   if (memory_) return {1, {{1, 0, 4}, {5, 0, 1}}};
   std::lock_guard lock(mutex_);

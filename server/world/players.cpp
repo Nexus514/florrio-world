@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace florr::world {
@@ -76,6 +77,10 @@ EntityProfile WorldInstance::new_player_profile(core::AccountId account, core::L
   profile_value.damage = base.body_damage * talent.body_damage;
   profile_value.owner = account;
   profile_value.owner_life = life;
+  if (catalog_->rift_mode() && rift_starting_shield_ > 0.0) {
+    profile_value.status.shield = rift_starting_shield_;
+    profile_value.status.shield_max = rift_starting_shield_;
+  }
   return profile_value;
 }
 
@@ -157,8 +162,10 @@ void WorldInstance::apply_join(const JoinQueueEntry& entry) {
     equip_initial_petals(result.life);
     recompute_player_stats(result.life);
     profiles_.at(result.body).health = profiles_.at(result.body).max_health;
+    // LOCAL: configurable Rift spawn immunity (default 30s)
     profiles_.at(result.body).status.invulnerable_until =
-        elapsed_ + combat_rules_.respawn_protection;
+        elapsed_ + (catalog_->rift_mode() ? rift_spawn_immunity_
+                                          : combat_rules_.respawn_protection);
     recharge_petals(result.life);
   }
   const auto* body = store_.find(result.body);
@@ -661,19 +668,40 @@ bool WorldInstance::apply_input(const InputQueueEntry& entry, double dt, bool co
   const double speed = 312.5 * std::max(0.01, speed_scale);
   const auto* body_before = current ? store_.find(current->body) : nullptr;
   const auto previous_position = body_before ? body_before->position : core::Vec2{};
+  // LOCAL: sp_server.dll player acceleration (0.992/ms, full_scale=100)
+  // update_knockback() clears knockback while burrowed, so keep burrowed
+  // players on the direct move path.
+  const bool burrowed = current_profile && current_profile->status.burrow_until > elapsed_;
+  const double stop_threshold = burrowed ? 1e-3 : std::numeric_limits<double>::max();
   const auto status =
       continuing
-          ? players_.continue_input(entry.connection, entry.life, dt, speed, 100.0, 1e-3)
-          : players_.apply_input(entry.connection, entry.life, entry.input, dt, speed, 100.0, 1e-3);
+          ? players_.continue_input(entry.connection, entry.life, dt, speed, 100.0, stop_threshold)
+          : players_.apply_input(entry.connection, entry.life, entry.input, dt, speed, 100.0,
+                                 stop_threshold);
   if (status == sim::InputApplyStatus::rejected) {
     record(event::InputRejected{entry.input.sequence}, {}, entry.life, map_->spawn_point());
     return false;
   }
   const auto* player = players_.find_connection(entry.connection);
   const auto* body = player ? store_.find(player->body) : nullptr;
+  bool moving = status == sim::InputApplyStatus::applied;
+  if (!burrowed && player && body && profile(player->body) && player->aimDistance > 1e-3) {
+    // sp_server.dll (0x18003953f..0x1800399ff):
+    // dv = 2.5 * speed_scale * clamp(dist / 100, 0, 1) * dt_s (units/ms)
+    // With speed = 312.5 * speed_scale, 2500 / 312.5 == 1000 / spring_drag_scale (~8.0).
+    // update_knockback() immediately integrates this shared velocity with 0.992^dt_ms drag.
+    const double strength = std::clamp(player->aimDistance / 100.0, 0.0, 1.0);
+    const double dv = (speed * (1000.0 / limits::spring_drag_scale)) * strength * dt;
+    const core::Vec2 direction{std::cos(player->aimAngle), std::sin(player->aimAngle)};
+    if (auto* mutable_body = store_.find(player->body); mutable_body && mutable_body->alive) {
+      mutable_body->facing = direction;
+    }
+    profiles_.at(player->body).knockback += direction * dv;
+    moving = true;
+  }
   if (body) {
     if (body->position != previous_position) refresh_entity_query(body->id);
-    if (status == sim::InputApplyStatus::applied) {
+    if (moving) {
       record(event::Move{entry.input.distance}, body->id, entry.life, body->position);
     } else {
       record(event::Stop{entry.input.distance}, body->id, entry.life, body->position);

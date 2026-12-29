@@ -338,6 +338,13 @@ void WorldInstance::settle_deaths(const TickTasks& tasks) {
       erase_entity(id);
       continue;
     }
+    // LOCAL: queen-laid eggs give no drops or XP
+    if (found &&
+        ((value->mob == Mob::ant_egg && found->summoner_kind == Mob::ant_queen) ||
+         (value->mob == Mob::fire_ant_egg && found->summoner_kind == Mob::fire_ant_queen))) {
+      erase_entity(id);
+      continue;
+    }
     const auto mob = value->mob;
     const auto rarity = value->rarity;
     const bool high_rarity = rarity >= Rarity::super;

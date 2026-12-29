@@ -216,6 +216,34 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
     std::vector<core::EntityId> misplaced;
     std::vector<ContactBody> bodies;
   };
+  // LOCAL: FOV unload/freeze
+  std::vector<core::Aabb> fov_views;
+  fov_views.reserve(players_.present().size());
+  for (const auto& [account, player] : players_.present()) {
+    (void)account;
+    if (player.phase != sim::PlayerPhase::alive && player.phase != sim::PlayerPhase::dead) {
+      continue;
+    }
+    const auto* pbody = store_.find(player.body);
+    if (!pbody) continue;
+    const auto stats = player_stats(pbody->life);
+    const auto half = player_view_extents(stats.vision_delta, player.camera_zoom) * 1.25;
+    fov_views.push_back({pbody->position.x - half.x, pbody->position.y - half.y,
+                          pbody->position.x + half.x, pbody->position.y + half.y});
+  }
+  // LOCAL: FOV unload Super+ exception
+  if (fov_views.empty() && rare_mob_ids_.empty()) {
+    return;
+  }
+  const auto in_fov = [&](core::Vec2 pos, double radius) {
+    for (const auto& view : fov_views) {
+      if (pos.x + radius >= view.min_x && pos.x - radius <= view.max_x &&
+          pos.y + radius >= view.min_y && pos.y - radius <= view.max_y) {
+        return true;
+      }
+    }
+    return false;
+  };
   InteractionRules interactions(*this);
   // Initialize lazy terrain data before workers read it. Collider membership
   // depends on state, not position, so it survives terrain repairs below.
@@ -227,6 +255,8 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
     auto& [id, value] = *entry;
     auto* body = store_.find(id);
     if (!body || !body->alive) return;
+    if (value.kind != EntityKind::player && !value.owner.valid() &&
+        value.rarity < Rarity::super && !in_fov(body->position, value.radius)) return;
     if (const auto collider = interactions.collider(*body, value)) {
       if (block.bodies.empty()) block.bodies.reserve(std::min<std::size_t>(512, store_.size()));
       block.bodies.push_back({body, &value, {}, *collider,
@@ -348,8 +378,10 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
       value.knockback += delta;
     } else if (value.kind == EntityKind::petal && !value.web_flight) {
       value.orbit_velocity += delta / 1000;
-    } else
+    } else if (value.kind != EntityKind::projectile) {
+      // LOCAL: collisions cannot redirect projectile trajectory
       value.velocity += delta;
+    }
   };
   const auto response_scale = [](const ContactBody& flower, const ContactBody& other) {
     // Reduced Leech-body response is stated by the wiki; 0.25 remains local.
@@ -420,6 +452,25 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
         }
         const double incoming = std::max(0.0, (flower.velocity - wax.velocity).dot(outward));
         impulse(wax, outward * incoming);
+        continue;
+      }
+      // LOCAL: underground Worm pushes surfaced Worm
+      if (a.mob == Mob::worm && b.mob == Mob::worm &&
+          left.collider.underground != right.collider.underground) {
+        auto& under = left.collider.underground ? left : right;
+        auto& surfaced = left.collider.underground ? right : left;
+        const auto outward = left.collider.underground ? normal : normal * -1;
+        // Surfaced Worms are marked fixed against players/petals, so move the
+        // surfaced Worm directly while still respecting terrain walls.
+        auto& surfaced_body = *surfaced.body;
+        const auto before = surfaced_body.position;
+        surfaced_body.position = map_->resolve_mob_move(
+            surfaced_body.position, outward * overlap, surfaced.profile->radius);
+        surfaced.spatial_dirty = surfaced.spatial_dirty || surfaced_body.position != before;
+        const auto residual = surfaced_body.position - under.body->position;
+        if (const double remaining = reach - residual.length(); remaining > 0) {
+          push(under, core::normalized_or(residual, outward, 0) * -remaining);
+        }
         continue;
       }
       const bool mass_path = left.collider.dynamic && right.collider.dynamic;

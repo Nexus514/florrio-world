@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
+#include <unordered_map>
 
 namespace florr::world {
 
@@ -46,6 +48,71 @@ void WorldInstance::position_mob(MobTargets& candidates, sim::Body& body, core::
 }
 
 namespace {
+// LOCAL: Worm 5s close-range surface fallback (v2)
+struct WormBlockState {
+  std::uint32_t generation = 0;
+  core::EntityId target{};
+  double started_at = 0.0;
+  double blocked_since = -1.0;
+};
+
+std::mutex& worm_block_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+std::unordered_map<const WorldInstance*, std::unordered_map<std::uint32_t, WormBlockState>>&
+worm_block_tables() {
+  static std::unordered_map<const WorldInstance*, std::unordered_map<std::uint32_t, WormBlockState>>
+      tables;
+  return tables;
+}
+
+void reset_worm_block_state(const WorldInstance* world, core::EntityId entity) {
+  std::lock_guard<std::mutex> lock(worm_block_mutex());
+  if (auto it = worm_block_tables().find(world); it != worm_block_tables().end()) {
+    it->second.erase(entity.slot);
+  }
+}
+
+bool update_worm_blocked(const WorldInstance* world, core::EntityId entity, core::EntityId target,
+                         double elapsed, bool in_close_range, bool out_of_hysteresis) {
+  std::lock_guard<std::mutex> lock(worm_block_mutex());
+  auto& state = worm_block_tables()[world][entity.slot];
+  if (state.generation != entity.generation || state.target != target ||
+      elapsed + 1e-6 < state.started_at) {
+    state = {entity.generation, target, elapsed, in_close_range ? elapsed : -1.0};
+    return false;
+  }
+  if (out_of_hysteresis) {
+    state.blocked_since = -1.0;
+    return false;
+  }
+  if (state.blocked_since < 0.0) {
+    if (in_close_range) state.blocked_since = elapsed;
+    return false;
+  }
+  if (elapsed - state.blocked_since >= 5.0) {
+    state.blocked_since = -1.0;
+    return true;
+  }
+  return false;
+}
+
+// LOCAL: centipede wall avoidance and desert burrow cycle
+bool is_centipede_any(Mob kind) {
+  return kind == Mob::centipede || kind == Mob::centipede_body ||
+         kind == Mob::centipede_evil || kind == Mob::centipede_evil_body ||
+         kind == Mob::centipede_desert || kind == Mob::centipede_desert_body ||
+         kind == Mob::centipede_hel || kind == Mob::centipede_hel_body;
+}
+
+bool is_centipede_head_or_free(Mob kind, bool has_leader) {
+  return kind == Mob::centipede || kind == Mob::centipede_evil ||
+         kind == Mob::centipede_desert || kind == Mob::centipede_hel ||
+         (is_centipede_any(kind) && !has_leader);
+}
+
 core::Vec2 turn_towards(core::Vec2 facing, core::Vec2 direction, double limit) {
   const double difference =
       std::remainder(std::atan2(direction.y, direction.x) - std::atan2(facing.y, facing.x), tau);
@@ -172,14 +239,31 @@ void WorldInstance::MobMotion::advance_motion(core::Vec2 desired, double respons
   const double response =
       response_override >= 0 ? response_override : behavior.mechanic("movementResponse", 0);
   core::Vec2 displacement = desired * mob_dt;
-  if (mob.mob == Mob::starfish || mob.mob == Mob::beetle ||
-      (mob.mob == Mob::sandstorm && mob.owner.valid())) {
-    // Ocean-2 and Desert-2 resolve the current heading's drive before the
-    // same 125 ms drag integral used by contact impulses.
-    const double retention = std::pow(.992, mob_dt * 1000);
-    brain.movement_velocity += desired * (response * mob_dt);
-    displacement = brain.movement_velocity * (.125 * (1 - retention));
-    brain.movement_velocity = brain.movement_velocity * retention;
+  // LOCAL: sp_server.dll mob acceleration (0.992/ms, cached per dt)
+  const bool use_client_drag =
+      response_override != 0 && behavior.mechanic("immovable", 0) == 0;
+  if (use_client_drag) {
+    // Match sp_server.dll's shared 0.992/ms drag integrator across all moving mobs.
+    // Cache pow() per dt so it executes once per tick rather than once per mob.
+    thread_local double cached_dt = -1.0;
+    thread_local double cached_retention = 1.0;
+    thread_local double cached_integral = 0.0;
+    if (mob_dt != cached_dt) {
+      cached_dt = mob_dt;
+      cached_retention = std::pow(limits::spring_damping_per_ms, mob_dt * 1000.0);
+      cached_integral = (limits::spring_drag_scale / 1000.0) * (1.0 - cached_retention);
+    }
+    constexpr double accel_rate = 1000.0 / limits::spring_drag_scale;
+    constexpr double velocity_epsilon_seconds = 2.220446049250313e-13;
+    brain.movement_velocity += desired * (accel_rate * mob_dt);
+    displacement = brain.movement_velocity * cached_integral;
+    brain.movement_velocity = brain.movement_velocity * cached_retention;
+    if (std::abs(brain.movement_velocity.x) < velocity_epsilon_seconds) {
+      brain.movement_velocity.x = 0.0;
+    }
+    if (std::abs(brain.movement_velocity.y) < velocity_epsilon_seconds) {
+      brain.movement_velocity.y = 0.0;
+    }
   } else if (response > 0) {
     const double decay = std::exp(-response * mob_dt);
     displacement += (brain.movement_velocity - desired) * ((1.0 - decay) / response);
@@ -199,6 +283,7 @@ void WorldInstance::MobMotion::advance_motion(core::Vec2 desired, double respons
                      world.map_->resolve_mob_move(body->position, displacement, mob.radius));
   const auto blocked_motion = displacement - (body->position - before);
   if ((behavior.mechanic("reverseAtWall", 0) != 0 ||
+       is_centipede_head_or_free(mob.mob, brain.leader.valid()) ||
        (mob.mob == Mob::sandstorm && !mob.owner.valid())) &&
       blocked_motion.squared_length() > 1e-9 &&
       blocked_motion.dot(desired) > 0) {
@@ -389,6 +474,22 @@ bool WorldInstance::MobMotion::follow_leader() {
           brain.burrow_state_changed_at = world.elapsed_;
         }
         if (brain.segment_index) {
+          if (is_centipede_any(mob.mob) && !brain.underground) {
+            // Avoid dragging centipede segments deep into walls (mob_wall_radius
+            // caps at 25). Use larger clearance when currently clear, falling back
+            // to resolve_mob_move if already pressed tight or near a shortcut.
+            const double seg_clear = std::min(mob.radius, 80.0);
+            const auto delta = heading * gap;
+            if (!world.map_->mob_blocked(body->position, seg_clear)) {
+              const auto guarded = world.map_->resolve_move(body->position, delta, seg_clear);
+              if (!world.map_->shortcut(guarded) && !world.map_->petals_disabled(guarded)) {
+                world.position_mob(candidates, *body, guarded);
+                brain.movement_velocity = heading * (gap / mob_dt);
+                body->facing = heading;
+                return true;
+              }
+            }
+          }
           // A link constrains compression as well as stretch. Project the
           // trailing body along the link, still respecting terrain.
           advance_motion(heading * (gap / mob_dt), 0);
@@ -419,23 +520,25 @@ bool WorldInstance::MobMotion::burrow() {
   }
   if (mob.mob == Mob::centipede_desert ||
       (mob.mob == Mob::centipede_desert_body && !brain.leader.valid())) {
-    if (!brain.underground && (brain.aggro || brain.provoked || brain.target.valid())) {
-      brain.burrow_until = 0;
-      return false;
-    }
+    constexpr double desert_surface_min = 7.5;
+    constexpr double desert_surface_max = 12.5;
     if (brain.burrow_until <= 0) {
-      brain.burrow_until = world.elapsed_ + behavior.mechanic("surfaceMinSeconds", 7.2);
+      brain.burrow_until =
+          world.elapsed_ + std::lerp(desert_surface_min, desert_surface_max,
+                                     world.rng_.unit(core::RngStream::ecology));
     }
     if (world.elapsed_ + 1e-9 >= brain.burrow_until) {
       brain.underground = !brain.underground;
       brain.burrow_state_changed_at = world.elapsed_;
-      // Desert records resolve a three-second buried phase. Surface gaps
-      // vary; the 7.2..9s distribution is an explicit local reconstruction.
+      if (brain.underground) {
+        brain.target = {};
+        brain.aggro = false;
+        brain.provoked = false;
+      }
       brain.burrow_until =
           world.elapsed_ + (brain.underground
                                 ? behavior.mechanic("burrowSeconds", 3)
-                                : std::lerp(behavior.mechanic("surfaceMinSeconds", 7.2),
-                                            behavior.mechanic("surfaceMaxSeconds", 9),
+                                : std::lerp(desert_surface_min, desert_surface_max,
                                             world.rng_.unit(core::RngStream::ecology)));
       world.record(brain.underground
              ? WorldEventPayload{event::MobBurrow{event::BurrowMechanism::desert_cycle}}
@@ -446,12 +549,13 @@ bool WorldInstance::MobMotion::burrow() {
 
   // Ant-Hell-2 45680406..45680423: successive steps shrink by ~0.643
   // per 55 ms. The native buried stroke samples this coast every 100 ms.
+  // LOCAL: Worm exact-center surfacing (v2)
   if (mob.mob == Mob::worm && brain.underground && brain.surface_at > 0) {
-    advance_motion({});
+    brain.movement_velocity = {};
     if (world.elapsed_ >= brain.surface_at) {
-      brain.movement_velocity = {};
       brain.underground = false;
       brain.surface_at = 0;
+      reset_worm_block_state(&world, entity);
       brain.burrow_until = world.elapsed_ + behavior.mechanic("surfaceSeconds", 1.5);
       world.record(event::MobSurface{event::BurrowMechanism::burrow},
                    entity, body->life, body->position);
@@ -604,9 +708,12 @@ void WorldInstance::MobMotion::idle() {
                   mob.mob == Mob::sandstorm) &&
                  world.elapsed_ >= brain.wander_until) {
         const double angle = world.rng_.unit(core::RngStream::ecology) * tau;
+        // LOCAL: Worm Baby-Ant-like slow idle wander
+        const double pause_chance =
+            mob.mob == Mob::worm ? 0.35
+                                 : behavior.mechanic("wanderPauseChance", 0.35);
         const bool pause = mob.mob != Mob::sandstorm &&
-                           world.rng_.unit(core::RngStream::ecology) <
-                               behavior.mechanic("wanderPauseChance", 0.35);
+                           world.rng_.unit(core::RngStream::ecology) < pause_chance;
         brain.wander_direction =
             pause ? core::Vec2{} : core::Vec2{std::cos(angle), std::sin(angle)};
         const double minimum = behavior.mechanic("wanderMinSeconds", 1.2);
@@ -627,14 +734,44 @@ void WorldInstance::MobMotion::idle() {
         heading = core::rotate(heading, idle_amplitude * std::sin(brain.phase));
       }
       const double idle_speed =
-          behavior.mechanics.contains("idleSpeed")
-              ? behavior.mechanic("idleSpeed") * mob.status.movement_scale(world.elapsed_)
-              : speed * behavior.mechanic("idleSpeedScale", 0.45);
+          mob.mob == Mob::worm
+              ? 45.0 * mob.status.movement_scale(world.elapsed_)
+              : (behavior.mechanics.contains("idleSpeed")
+                     ? behavior.mechanic("idleSpeed") * mob.status.movement_scale(world.elapsed_)
+                     : speed * behavior.mechanic("idleSpeedScale", 0.45));
       const double modulation = behavior.mechanic("idleSpeedAmplitude");
       double drive = idle_speed;
       if (modulation > 0) {
         brain.idle_pulse_time += behavior.mechanic("idleSpeedFrequency") * mob_dt;
         drive *= 1 + modulation * std::sin(brain.idle_pulse_time);
+      }
+      if (is_centipede_head_or_free(mob.mob, brain.leader.valid()) && !brain.underground &&
+          heading.squared_length() > 1e-9 && drive > 0) {
+        const double steer_clear = std::min(mob.radius, 80.0);
+        const double lookahead = std::max(30.0, mob.radius * 0.6);
+        const auto dir = core::normalized_or(heading, heading, 1e-9);
+        const auto probe_blocked = [&](core::Vec2 d) {
+          const auto probe = body->position + d * lookahead;
+          return world.map_->mob_blocked(probe, steer_clear) ||
+                 world.map_->shortcut(probe) || world.map_->petals_disabled(probe);
+        };
+        if (probe_blocked(dir)) {
+          constexpr double angles[] = {1.05, -1.05, 2.09, -2.09, 3.141592653589793};
+          bool found = false;
+          for (double a : angles) {
+            const auto alt = core::rotate(dir, a);
+            if (!probe_blocked(alt)) {
+              brain.wander_direction = alt;
+              heading = alt;
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            brain.wander_direction = dir * -1;
+            heading = brain.wander_direction;
+          }
+        }
       }
       advance_motion(heading * drive);
       break;
@@ -790,6 +927,7 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
     const double standoff = behavior.mechanic("standoff", 500) +
                             mob.radius * behavior.mechanic("standoffRadiusScale", 1) +
                             (victim ? victim->radius : player_radius);
+    // LOCAL: shooter standoff and retreat
     if (distance > standoff) {
       move(direction, 1.0);
     } else {
@@ -806,6 +944,18 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
       break;
     case MobPursuit::direct:
     case MobPursuit::phase: {
+      if (mob.mob == Mob::wasp_hel) {
+        // LOCAL: longer Hel Wasp standoff distance
+        const auto* victim = world.profile(target_body->id);
+        const double standoff = 700.0 + mob.radius +
+                                (victim ? victim->radius : player_radius);
+        if (distance > standoff) {
+          move(direction, 1.0);
+        } else {
+          move(tangent, 0.3);
+        }
+        break;
+      }
       const double turn_rate = behavior.mechanic("pursuitTurnRate", 0);
       approach(direction, turn_rate, distance / mob_dt);
       break;
@@ -821,16 +971,20 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
     case MobPursuit::strafe_dash:
     case MobPursuit::strafe: {
       double standoff = behavior.mechanic("standoff", 120) * (mob.radius / mob_radius);
+      double retreat_scale = behavior.mechanic("retreatSpeedScale", 0.9);
       if (mob.mob == Mob::hornet) {
+        const auto* victim = world.profile(target_body->id);
         const auto* missile = behavior.ability(MobAbilityKind::missile);
         const double shot_range = missile && missile->range > 0 ? missile->range : 620;
+        standoff = std::max(standoff, 500.0 + mob.radius +
+                                          (victim ? victim->radius : player_radius));
         standoff = std::min(standoff, shot_range / 1.15);
       }
       brain.phase += behavior.mechanic("strafeDirection", 1) * mob_dt;
       if (distance > standoff * 1.15) {
         move(direction, 1.0);
       } else if (distance < standoff * 0.85) {
-        move(direction * -1, behavior.mechanic("retreatSpeedScale", 0.9));
+        move(direction * -1, retreat_scale);
       } else {
         move(tangent, behavior.mechanic("strafeSpeedScale", 0.8));
       }
@@ -881,34 +1035,39 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
         move(direction, 1.0);
         break;
       }
-      const double surface_range = behavior.mechanic("surfaceRange", 12);
       if (brain.underground) {
-        // With exponential drag the stopping point is x + velocity / response.
-        // Advance that point towards the flower, then let the Worm coast to
-        // the committed spot even if the flower moves away during windup.
+        // Aim directly at the target's exact center (no surface_range or corner
+        // early trigger). Snap onto the exact center if reachable this tick.
+        const double before_dist = to_target.length();
         const double response = std::max(1.0, behavior.mechanic("movementResponse", 8));
-        const auto drive = to_target - brain.movement_velocity / response;
-        const double step_distance = std::min(speed * mob_dt, drive.length());
-        const auto before = body->position;
-        advance_motion(core::normalized_or(drive, {}, 1e-9) * (step_distance / mob_dt), response);
-        const auto stopping_point = body->position + brain.movement_velocity / response;
-        const double remaining = (target_body->position - stopping_point).length();
-        const auto* victim = world.profile(target_body->id);
-        const double victim_clearance = victim ? GardenMap::mob_wall_radius(victim->radius) : 0;
-        const double clearance_gap =
-            std::max(0.0, GardenMap::mob_wall_radius(mob.radius) - victim_clearance);
-        // A flower can fit closer to a wall/corner than this larger circle.
-        // Once wall sliding reaches that constrained endpoint, commit there
-        // instead of waiting forever for the inaccessible flower centre.
-        const bool corner_arrival = step_distance > 0 &&
-                                    (body->position - before).length() < step_distance * .25 &&
-                                    (target_body->position - body->position).length() <=
-                                        surface_range + std::sqrt(2.0) * clearance_gap;
-        if (remaining <= surface_range || corner_arrival) {
+        if (before_dist <= speed * mob_dt) {
+          world.position_mob(candidates, *body,
+                             world.map_->resolve_mob_move(body->position, to_target, mob.radius));
+          brain.movement_velocity = {};
+        } else {
+          advance_motion(direction * speed, response);
+        }
+        const double remaining = (target_body->position - body->position).length();
+        const double close_radius = std::max(150.0, mob.radius * 3.0);
+        const bool in_close_range = remaining <= close_radius;
+        const bool out_of_range = remaining > close_radius * 1.25;
+        const bool blocked_timeout =
+            update_worm_blocked(&world, entity, target_body->id, world.elapsed_,
+                                in_close_range, out_of_range);
+        if (blocked_timeout && remaining > 2.0) {
+          brain.movement_velocity = {};
           brain.surface_at = std::max(
               brain.burrow_until, world.elapsed_ + behavior.mechanic("surfaceWindupSeconds", 1.0));
           world.record(event::MobBurrowWait{brain.surface_at - world.elapsed_},
-                       entity, body->life, stopping_point);
+                       entity, body->life, body->position);
+          break;
+        }
+        if (remaining <= 2.0) {
+          brain.movement_velocity = {};
+          brain.surface_at = std::max(
+              brain.burrow_until, world.elapsed_ + behavior.mechanic("surfaceWindupSeconds", 1.0));
+          world.record(event::MobBurrowWait{brain.surface_at - world.elapsed_},
+                       entity, body->life, body->position);
         }
       }
       break;

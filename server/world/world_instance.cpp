@@ -294,9 +294,17 @@ std::function<void()> WorldInstance::step_until_rewards(double dt, const TickTas
   interest_index_state_ = InterestIndex::unavailable;
   pyramid_light_dirty_ = true;
   elapsed_ += dt;
-  std::erase_if(psionic_slots_, [&](const auto& entry) {
-    return entry.second.until <= elapsed_ + 1e-9;
-  });
+  // LOCAL: stackable psionic disabled slots
+  for (auto it = psionic_slots_.begin(); it != psionic_slots_.end();) {
+    std::erase_if(it->second, [&](const DisabledSlot& slot) {
+      return slot.until <= elapsed_ + 1e-9;
+    });
+    if (it->second.empty()) {
+      it = psionic_slots_.erase(it);
+    } else {
+      ++it;
+    }
+  }
   // Names are display-only and never change collision or combat. Apply them
   // before this tick's joins so a new player profile carries its nickname.
   for (auto& [account, next] : pending_names_) {
@@ -420,7 +428,9 @@ std::function<void()> WorldInstance::step_until_rewards(double dt, const TickTas
   update_projectiles(dt, tasks);
   // Ground effects only enqueue damage and retire expired petals. Both passes
   // can use the same frozen positions; stale slots are checked against store_.
-  rebuild_snapshot();
+  // LOCAL: artifact optimization: skip snapshot rebuild on empty maps
+  // LOCAL: FOV unload Super+ exception
+  if (!players_.present().empty() || !rare_mob_ids_.empty()) rebuild_snapshot();
   update_ground_petals(dt, tasks);
   update_checkpoints();
   resolve_contacts(dt, tasks);

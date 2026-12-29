@@ -13,9 +13,14 @@ bool WorldInstance::petal_enabled(const PetalSlot& slot) const {
     return false;
   }
   if (!psionic_slots_.empty()) {
+    // LOCAL: stackable psionic disabled slots
     const auto blocked = psionic_slots_.find(slot.owner_life);
-    if (blocked != psionic_slots_.end() && blocked->second.index == slot.loadout_slot) {
-      return false;
+    if (blocked != psionic_slots_.end()) {
+      for (const auto& entry : blocked->second) {
+        if (entry.index == slot.loadout_slot) {
+          return false;
+        }
+      }
     }
   }
   if (petal_definition(slot.kind).stackable) {

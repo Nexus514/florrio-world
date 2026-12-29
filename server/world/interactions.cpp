@@ -113,20 +113,27 @@ bool InteractionRules::player_side_target(const EntityProfile& target) {
   return false;
 }
 
+// LOCAL: owned corrupted digger belongs to digger_owner team
 bool InteractionRules::pvp_candidate(const EntityProfile& target) const {
   // Teleport markers, Broccoli pellets and ground webs are not PvP targets.
-  return (pvp_ || pvp_corrupted_account(target.owner)) && target.owner.valid() &&
+  const auto target_owner =
+      target.corrupted_digger && target.digger_owner.valid() ? target.digger_owner : target.owner;
+  const bool friendly_body =
+      player_side_target(target) || (target.corrupted_digger && target.digger_owner.valid());
+  return (pvp_ || pvp_corrupted_account(target_owner)) && target_owner.valid() &&
          target.native_projectile_type != 10 &&
-         target.native_projectile_type != 13 && !target.native_web && player_side_target(target);
+         target.native_projectile_type != 13 && !target.native_web && friendly_body;
 }
 
 bool InteractionRules::pvp_target(core::AccountId owner, const EntityProfile& target) const {
-  if (!owner.valid() || world_.owner_account(owner) == world_.owner_account(target.owner) ||
+  const auto target_owner =
+      target.corrupted_digger && target.digger_owner.valid() ? target.digger_owner : target.owner;
+  if (!owner.valid() || world_.owner_account(owner) == world_.owner_account(target_owner) ||
       !pvp_candidate(target)) {
     return false;
   }
   if (pvp_) {
-    return relation(owner, target.owner) == Relation::enemy;
+    return relation(owner, target_owner) == Relation::enemy;
   }
   // Status-corrupted flowers (e.g. Gambler or Unique Corruption aura) and Unique
   // Corruption wearers can PvP each other; Eternal and lower Corruption cannot.
@@ -137,6 +144,10 @@ bool InteractionRules::can_target(AttackSource source, const EntityProfile& targ
                                   Attack attack) const {
   const bool wild = source.side == AttackSource::Side::wild;
   if (source.side == AttackSource::Side::player) {
+    if (target.corrupted_digger && target.digger_owner.valid() && source.owner.valid() &&
+        world_.owner_account(source.owner) == world_.owner_account(target.digger_owner)) {
+      return false;
+    }
     const EntityProfile* ghost = nullptr;
     if (target.kind == EntityKind::mob && target.invisible) {
       ghost = &target;
@@ -203,37 +214,41 @@ bool InteractionRules::radiation_target(std::optional<core::LifeId> life,
 
 bool InteractionRules::uses_summon_ai(const EntityProfile& mob, const MobBehavior& behavior) {
   if (mob.corrupted_digger) {
-    return false;
+    return mob.digger_owner.valid();
   }
   return mob.owner.valid() || behavior.aggro == MobAggro::ally;
 }
 
 bool InteractionRules::summon_target(const EntityProfile& source, const EntityProfile& target) {
+  const auto source_owner =
+      source.corrupted_digger && source.digger_owner.valid() ? source.digger_owner : source.owner;
+  const auto target_owner =
+      target.corrupted_digger && target.digger_owner.valid() ? target.digger_owner : target.owner;
   if (target.kind == EntityKind::player) {
-    return pvp_target(source.owner, target);
+    return pvp_target(source_owner, target);
   }
   if (target.kind != EntityKind::mob || target.mob == Mob::termite_mound ||
       target.mob == Mob::assembler) {
     return false;
   }
-  if (target.invisible && !world_.can_see_ghost(source.owner, target)) {
+  if (target.invisible && !world_.can_see_ghost(source_owner, target)) {
     return false;
   }
-  if (target.corrupted_digger) {
+  if (target.corrupted_digger && !target.digger_owner.valid()) {
     return true;
   }
-  if (target.owner.valid()) {
-    switch (relation(source.owner, target.owner)) {
+  if (target_owner.valid()) {
+    switch (relation(source_owner, target_owner)) {
       case Relation::unowned:
       case Relation::same_owner:
         return false;
       case Relation::enemy:
         return true;
       case Relation::ally:
-        if (pvp_corrupted_account(source.owner) && pvp_corrupted_account(target.owner)) {
+        if (pvp_corrupted_account(source_owner) && pvp_corrupted_account(target_owner)) {
           return true;
         }
-        return !squadmates(source.owner, target.owner);
+        return !squadmates(source_owner, target_owner);
     }
   }
   if (target.mob == Mob::none) {
@@ -261,9 +276,12 @@ bool InteractionRules::wild_target(Mob attacker, const EntityProfile& target) co
   if (attacker == Mob::mecha_flower && is_mecha_mob(target.mob)) {
     return false;
   }
+  // LOCAL: mob-team digger only targets flower team
+  if (attacker == Mob::digger) {
+    return is_friendly_body(target);
+  }
   return is_friendly_body(target) || target.mob == Mob::gambler ||
-         ((attacker == Mob::gambler || attacker == Mob::mecha_flower ||
-           attacker == Mob::digger) &&
+         ((attacker == Mob::gambler || attacker == Mob::mecha_flower) &&
           combat_mob(target));
 }
 

@@ -6,11 +6,59 @@
 #include "world/interactions.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 namespace florr::world {
 
+namespace {
+// LOCAL: rarity-relative Pincer slow
+double pincer_slow_factor(Rarity pincer_rarity, Rarity target_rarity) {
+  const int gap = static_cast<int>(client_rarity(pincer_rarity)) -
+                  static_cast<int>(client_rarity(target_rarity));
+  if (gap >= 0) {
+    // Wiki: equal = 20% speed (5x time), +1 = 10% speed (10x time).
+    return std::clamp(0.20 * std::pow(0.5, gap), 0.05, 0.20);
+  }
+  if (gap == -1) {
+    // Wiki: -1 = 57.5% speed (1.7x time).
+    return 0.575;
+  }
+  return 1.0 - (1.0 - 0.575) * std::pow(0.5, -1 - gap);
+}
+}  // namespace
+
+
 void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
+  // LOCAL: FOV unload/freeze
+  std::vector<core::Aabb> fov_views;
+  fov_views.reserve(players_.present().size());
+  for (const auto& [account, player] : players_.present()) {
+    (void)account;
+    if (player.phase != sim::PlayerPhase::alive && player.phase != sim::PlayerPhase::dead) {
+      continue;
+    }
+    const auto* pbody = store_.find(player.body);
+    if (!pbody) continue;
+    const auto stats = player_stats(pbody->life);
+    const auto half = player_view_extents(stats.vision_delta, player.camera_zoom) * 1.25;
+    fov_views.push_back({pbody->position.x - half.x, pbody->position.y - half.y,
+                          pbody->position.x + half.x, pbody->position.y + half.y});
+  }
+  // LOCAL: FOV unload Super+ exception
+  if (fov_views.empty() && rare_mob_ids_.empty()) {
+    return;
+  }
+  const auto in_fov = [&](core::Vec2 pos, double radius) {
+    const double pad = radius + 200.0;
+    for (const auto& view : fov_views) {
+      if (pos.x + pad >= view.min_x && pos.x - pad <= view.max_x &&
+          pos.y + pad >= view.min_y && pos.y - pad <= view.max_y) {
+        return true;
+      }
+    }
+    return false;
+  };
   std::optional<EntityQuery> lightning_targets(std::in_place, *this);
   InteractionRules interactions(*this);
   using Role = InteractionRules::Source;
@@ -31,6 +79,8 @@ void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
     auto& [entity, value] = *entry;
     const auto* first = store_.find(entity);
     if (!first) return;
+    if (value.kind != EntityKind::player && !value.owner.valid() &&
+        value.rarity < Rarity::super && !in_fov(first->position, value.radius)) return;
     const auto role = interactions.contact_source(*first, value);
     if (role == Role::none) return;
     if (value.petal == Petal::glass) {
@@ -282,7 +332,9 @@ void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
 
       }
       hit.cause = cause;
-      hit.slow_factor = first_profile->slow_on_hit;
+      hit.slow_factor = first_profile->petal == Petal::pincer
+                            ? pincer_slow_factor(first_profile->rarity, second_profile->rarity)
+                            : first_profile->slow_on_hit;
       hit.slow_seconds = first_profile->slow_seconds;
       hit.slow_electric = first_profile->slow_electric;
       hit.slow_rarity = first_profile->rarity;
@@ -367,7 +419,10 @@ void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
           retaliation.poison_seconds = second_profile->poison_seconds;
           retaliation.poison_mob = second_profile->mob;
           if (target_projectile || enemy_player) {
-            retaliation.slow_factor = second_profile->slow_on_hit;
+            retaliation.slow_factor =
+                second_profile->petal == Petal::pincer
+                    ? pincer_slow_factor(second_profile->rarity, first_profile->rarity)
+                    : second_profile->slow_on_hit;
             retaliation.slow_seconds = second_profile->slow_seconds;
             retaliation.slow_electric = second_profile->slow_electric;
             retaliation.slow_rarity = second_profile->rarity;

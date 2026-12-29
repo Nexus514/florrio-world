@@ -391,6 +391,30 @@ WorldCatalog WorldCatalog::load(const std::filesystem::path& path,
       throw core::JsonError("Catalog petal simulation payload must be an object");
     }
     petal.simulation_radius = simulation.at("radius").as_number();
+    // LOCAL: fix missing variant mob/petal radii
+    switch (petal.kind) {
+      case Petal::magic_stinger:
+      case Petal::blood_stinger:
+      case Petal::grapes:
+      case Petal::blueberries:
+        petal.simulation_radius = 7.0;
+        break;
+      case Petal::dead_leaf:
+      case Petal::tomato:
+        petal.simulation_radius = 10.0;
+        break;
+      case Petal::magic_cotton:
+        petal.simulation_radius = 14.0;
+        break;
+      case Petal::magic_cactus:
+        petal.simulation_radius = 15.0;
+        break;
+      case Petal::magic_stick:
+        petal.simulation_radius = 25.0;
+        break;
+      default:
+        break;
+    }
     if (!(petal.simulation_radius > 0)) {
       throw core::JsonError("Catalog petal radius must be positive");
     }
@@ -524,6 +548,19 @@ WorldCatalog WorldCatalog::load(const std::filesystem::path& path,
         optional_number(simulation, "radiusMin").value_or(mob.simulation_radius);
     mob.simulation_radius_max =
         optional_number(simulation, "radiusMax").value_or(mob.simulation_radius);
+    switch (mob.kind) {
+      case Mob::ant_soldier_diver:
+        mob.simulation_radius = mob.simulation_radius_min = mob.simulation_radius_max = 20.0;
+        break;
+      case Mob::ladybug_shiny:
+        mob.simulation_radius = mob.simulation_radius_min = mob.simulation_radius_max = 33.5;
+        break;
+      case Mob::ghost:
+        mob.simulation_radius = mob.simulation_radius_min = mob.simulation_radius_max = 25.0;
+        break;
+      default:
+        break;
+    }
     if (!(mob.simulation_radius_min > 0 && mob.simulation_radius_min <= mob.simulation_radius &&
           mob.simulation_radius <= mob.simulation_radius_max)) {
       throw core::JsonError("Catalog mob radius range must contain its positive radius");

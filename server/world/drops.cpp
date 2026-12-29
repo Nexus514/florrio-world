@@ -135,6 +135,8 @@ void WorldInstance::erase_drops(std::span<const core::EntityId> entities) {
 }
 
 void WorldInstance::update_drops(double dt, const TickTasks& tasks) {
+  // LOCAL: artifact optimization: early-return when no drops exist
+  if (drops_.empty()) return;
   // Garden/Ant-Hell-2: cards share a birth position, then ease into their
   // polygon. Merge searches are delayed so the initial spread remains visible.
   const double fraction = -std::expm1(-9 * dt);
@@ -165,7 +167,7 @@ void WorldInstance::update_drops(double dt, const TickTasks& tasks) {
     auto* target = &drops_[index];
     auto* target_profile = profile(target->entity);
     if (!eligible(target_profile)) return;
-    target->next_merge_time = elapsed_ + limits::drop_retry_seconds;
+    target->next_merge_time = elapsed_ + 3.0;
     if (target->count == std::numeric_limits<std::uint32_t>::max()) return;
     // A kill can leave many owners' items in one cell. Sort only compatible
     // stacks, retaining oldest-first order for overflow and chained merges.

@@ -104,6 +104,37 @@ std::optional<TransferPlayer> WorldInstance::transfer_snapshot(core::AccountId a
   return transfer_snapshot_impl(account, {}, false);
 }
 
+std::optional<TransferPlayer> WorldInstance::rift_transfer_snapshot(core::AccountId account) const {
+  auto result = transfer_snapshot_impl(account, {}, false);
+  if (!result) return {};
+  const auto* player = players_.find_account(account);
+  const auto* body = player ? store_.find(player->body) : nullptr;
+  const auto* value = body ? profile(body->id) : nullptr;
+  if (value) {
+    result->shield = value->status.shield;
+    result->shield_max = value->status.shield_max;
+  }
+  result->preserve_petals = true;
+  for (const auto& slot : petal_slots_) {
+    if (slot.owner_life != result->life || slot.crown_source.valid()) continue;
+    TransferPetalState st;
+    st.loadout_slot = slot.loadout_slot;
+    st.copy_index = slot.copy_index;
+    st.alive = slot.entity.valid();
+    if (st.alive) {
+      if (const auto* ep = profile(slot.entity)) st.entity_health = ep->health;
+    }
+    st.reload_remaining = slot.reload_remaining;
+    st.reload_duration = slot.reload_duration;
+    st.healing_ready = slot.healing_ready;
+    st.attack_timer = slot.attack_timer;
+    st.ability_timer = slot.ability_timer;
+    st.charges = slot.charges;
+    result->petal_states.push_back(st);
+  }
+  return result;
+}
+
 std::optional<TransferPlayer> WorldInstance::mark_transfer_snapshot(
     core::AccountId account, core::LifeId expected_life) const {
   return transfer_snapshot_impl(account, expected_life, true);
@@ -320,6 +351,10 @@ bool WorldInstance::accept_transfer(const TransferPlayer& incoming, core::Vec2 p
   value.hel_score = incoming.hel_score_instance == id_ || catalog_->rift_mode()
                         ? incoming.hel_score : 0;
   value.status.invulnerable_until = elapsed_ + combat_rules_.respawn_protection;
+  if (incoming.preserve_petals) {
+    value.status.shield = incoming.shield;
+    value.status.shield_max = incoming.shield_max;
+  }
   if (incoming.undead_remaining > 0) {
     value.status.undead_until = elapsed_ + incoming.undead_remaining;
     value.status.undead_duration = incoming.undead_duration;
@@ -338,7 +373,40 @@ bool WorldInstance::accept_transfer(const TransferPlayer& incoming, core::Vec2 p
   mana_[result.life] = incoming.mana;
   equip_initial_petals(result.life);
   recompute_player_stats(result.life);
-  recharge_petals(result.life);
+  if (incoming.preserve_petals) {
+    for (auto& slot : petal_slots_) {
+      if (slot.owner_life != result.life || slot.crown_source.valid()) continue;
+      const auto found = std::find_if(
+          incoming.petal_states.begin(), incoming.petal_states.end(),
+          [&](const auto& st) {
+            return st.loadout_slot == slot.loadout_slot && st.copy_index == slot.copy_index;
+          });
+      if (found == incoming.petal_states.end()) continue;
+      slot.reload_remaining = found->reload_remaining;
+      slot.reload_duration = found->reload_duration;
+      slot.healing_ready = found->healing_ready;
+      slot.attack_timer = found->attack_timer;
+      slot.ability_timer = found->ability_timer;
+      slot.charges = found->charges;
+      if (!found->alive) {
+        if (slot.entity.valid()) {
+          erase_entity(slot.entity);
+          slot.entity = {};
+        }
+      } else {
+        if (!slot.entity.valid() && mana_cost(slot) <= 0 && slot.kind != Petal::mimic) {
+          materialize_petal(slot);
+        }
+        if (slot.entity.valid()) {
+          if (auto* ep = profile(slot.entity)) {
+            ep->health = std::clamp(found->entity_health, 0.0, ep->max_health);
+          }
+        }
+      }
+    }
+  } else {
+    recharge_petals(result.life);
+  }
   mana_[result.life] = std::clamp(mana_[result.life], 0.0, player_stats(result.life).max_mana);
   input_queue_.erase(incoming.connection);
   record(event::TransferAccepted{map_->map_id()}, result.body, result.life, position);

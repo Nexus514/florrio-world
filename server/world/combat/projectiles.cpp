@@ -338,6 +338,27 @@ bool WorldInstance::spawn_lightning(core::EntityId source, core::AccountId owner
   }
   auto origin = position;
   const auto* source_profile = profile(source);
+  // LOCAL: lightning only chains onto damageable mobs or players
+  const auto can_lightning_damage = [&](core::EntityId candidate_id, const EntityProfile& target) {
+    if (target.health <= 0 || target.native_projectile_type != 0) return false;
+    if (target.kind == EntityKind::player) {
+      return elapsed_ + 1e-9 >= target.status.invulnerable_until &&
+             target.status.burrow_until <= elapsed_;
+    }
+    if (target.kind != EntityKind::mob) return false;
+    if (target.mob == Mob::fire_ant_burrow || mob_underground(candidate_id)) return false;
+    const auto& mob_beh = behavior(target.mob);
+    if (mob_beh.mechanic("immuneMobEffects", 0) != 0 ||
+        mob_beh.mechanic("invulnerable", 0) != 0 ||
+        mob_beh.defends(MobDefenseKind::immune_lightning)) {
+      return false;
+    }
+    if (target.mob == Mob::digger && !target.corrupted_digger &&
+        (owner.valid() || (source_profile && is_friendly_body(*source_profile)))) {
+      return false;
+    }
+    return true;
+  };
   const bool battery = source_profile && source_profile->petal == Petal::battery;
   const bool lightning = source_profile && source_profile->petal == Petal::lightning;
   const bool jellyfish = source_profile && source_profile->mob == Mob::jellyfish;
@@ -362,9 +383,7 @@ bool WorldInstance::spawn_lightning(core::EntityId source, core::AccountId owner
     if (!jellyfish && index == 0 && first_target.valid()) {
       const auto* first = store_.find(first_target);
       const auto* target = profile(first_target);
-      if (first && first->alive && target && target->health > 0 &&
-          !(target->kind == EntityKind::mob &&
-            behavior(target->mob).mechanic("immuneMobEffects", 0) != 0) &&
+      if (first && first->alive && target && can_lightning_damage(first_target, *target) &&
           interactions.can_target(origin_side, *target, Attack::direct)) {
         best = first_target;
       }
@@ -398,9 +417,8 @@ bool WorldInstance::spawn_lightning(core::EntityId source, core::AccountId owner
           return;
         }
       }
-      if (!interactions.can_target(origin_side, *target, Attack::chain) || target->health <= 0 ||
-          (target->kind == EntityKind::mob &&
-           behavior(target->mob).mechanic("immuneMobEffects", 0) != 0)) {
+      if (!can_lightning_damage(body.id, *target) ||
+          !interactions.can_target(origin_side, *target, Attack::chain)) {
         return;
       }
       const double padding = battery || lightning || jellyfish ? origin_radius + target->radius : 0;
@@ -450,12 +468,25 @@ bool WorldInstance::spawn_lightning(core::EntityId source, core::AccountId owner
       event.cause = DamageCause::lightning;
       apply_damage(event);
       if (shock_seconds > 0) {
+        const auto shock_id = target->health_owner.valid() ? target->health_owner : best;
         if (auto* head = profile(target->health_owner)) {
           target = head;
         }
-        target->status.shock_until = std::max(target->status.shock_until, elapsed_ + shock_seconds);
-        target->knockback = {};
-        target->velocity = {};
+        if (target->kind == EntityKind::mob) {
+          // LOCAL: lightning stun resistance
+          // Avoid full AI stun-locks or wiping knockback/inertia on mobs.
+          if (auto* brain = mob_brains_.find(shock_id)) {
+            const double keep = target->rarity >= Rarity::super ? 0.75
+                              : target->rarity >= Rarity::mythic ? 0.50
+                              : target->rarity >= Rarity::epic ? 0.25
+                              : 0.0;
+            brain->movement_velocity = brain->movement_velocity * keep;
+          }
+        } else {
+          target->status.shock_until = std::max(target->status.shock_until, elapsed_ + shock_seconds);
+          target->knockback = {};
+          target->velocity = {};
+        }
       }
     }
     record(event::LightningArc{visual_origin, missile
@@ -525,6 +556,30 @@ EntityProfile& WorldInstance::health_owner(EntityProfile& part) {
 }
 
 void WorldInstance::refresh_web_slow(const TickTasks& tasks) {
+  // LOCAL: artifact optimization: skip out-of-FOV web/ground-petal queries
+  std::vector<core::Aabb> fov_views;
+  fov_views.reserve(players_.present().size());
+  for (const auto& [account, player] : players_.present()) {
+    (void)account;
+    if (player.phase != sim::PlayerPhase::alive && player.phase != sim::PlayerPhase::dead) {
+      continue;
+    }
+    const auto* pbody = store_.find(player.body);
+    if (!pbody) continue;
+    const auto stats = player_stats(pbody->life);
+    const auto half = player_view_extents(stats.vision_delta, player.camera_zoom) * 1.25;
+    fov_views.push_back({pbody->position.x - half.x, pbody->position.y - half.y,
+                          pbody->position.x + half.x, pbody->position.y + half.y});
+  }
+  const auto in_fov = [&](core::Vec2 pos, double radius) {
+    for (const auto& view : fov_views) {
+      if (pos.x + radius >= view.min_x && pos.x - radius <= view.max_x &&
+          pos.y + radius >= view.min_y && pos.y - radius <= view.max_y) {
+        return true;
+      }
+    }
+    return false;
+  };
   const InteractionRules interactions(*this);
   struct BeforeMovement {
     std::vector<std::pair<core::EntityId, const EntityProfile*>> webs;
@@ -539,9 +594,14 @@ void WorldInstance::refresh_web_slow(const TickTasks& tasks) {
     if (const auto* body = store_.find(entity)) value.previous_position = body->position;
     value.status.web_slow_factor = 1;
     value.status.web_slow_electric = false;
+    // LOCAL: FOV unload Super+ exception
     if (value.native_web && !(value.health <= 0 || value.lifetime <= 0)) {
-      block.webs.emplace_back(entity, &value);
-      if (!value.hostile) ++block.player_webs;
+      if (const auto* wbody = store_.find(entity);
+          wbody && (value.rarity >= Rarity::super || value.owner.valid() ||
+                    in_fov(wbody->position, std::max(value.effect_radius, value.radius)))) {
+        block.webs.emplace_back(entity, &value);
+        if (!value.hostile) ++block.player_webs;
+      }
     }
     if (value.health_owner.valid()) {
       block.shared_health.push_back(&value);
@@ -555,6 +615,7 @@ void WorldInstance::refresh_web_slow(const TickTasks& tasks) {
     web_count += block.webs.size();
     player_webs += block.player_webs;
   }
+  if (web_count == 0) return;
   constexpr std::size_t grid_threshold = 64;
   const bool dense = web_count >= grid_threshold;
   const bool wild_only = player_webs < grid_threshold && web_count - player_webs >= grid_threshold;
@@ -631,6 +692,30 @@ void WorldInstance::refresh_web_slow(const TickTasks& tasks) {
 }
 
 void WorldInstance::update_ground_petals(double dt, const TickTasks& tasks) {
+  // LOCAL: artifact optimization: skip out-of-FOV web/ground-petal queries
+  std::vector<core::Aabb> fov_views;
+  fov_views.reserve(players_.present().size());
+  for (const auto& [account, player] : players_.present()) {
+    (void)account;
+    if (player.phase != sim::PlayerPhase::alive && player.phase != sim::PlayerPhase::dead) {
+      continue;
+    }
+    const auto* pbody = store_.find(player.body);
+    if (!pbody) continue;
+    const auto stats = player_stats(pbody->life);
+    const auto half = player_view_extents(stats.vision_delta, player.camera_zoom) * 1.25;
+    fov_views.push_back({pbody->position.x - half.x, pbody->position.y - half.y,
+                          pbody->position.x + half.x, pbody->position.y + half.y});
+  }
+  const auto in_fov = [&](core::Vec2 pos, double radius) {
+    for (const auto& view : fov_views) {
+      if (pos.x + radius >= view.min_x && pos.x - radius <= view.max_x &&
+          pos.y + radius >= view.min_y && pos.y - radius <= view.max_y) {
+        return true;
+      }
+    }
+    return false;
+  };
   const InteractionRules interactions(*this);
   struct Source {
     const sim::Body* body;
@@ -664,8 +749,12 @@ void WorldInstance::update_ground_petals(double dt, const TickTasks& tasks) {
     if (ability == PetalAbility::web && (value.petal != Petal::electric_web || value.damage <= 0)) {
       continue;
     }
-    sources.push_back({body, &value, std::max(value.effect_radius, value.radius),
-                       ability == PetalAbility::web});
+    const double gp_radius = std::max(value.effect_radius, value.radius);
+    if (value.rarity < Rarity::super && !value.owner.valid() &&
+        (fov_views.empty() || !in_fov(body->position, gp_radius))) {
+      continue;
+    }
+    sources.push_back({body, &value, gp_radius, ability == PetalAbility::web});
   }
   const auto detect = [&](const Source& source, auto& hits) {
     const auto& [body, value, radius, electric] = source;

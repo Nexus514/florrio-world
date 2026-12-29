@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rift Practice Admin</title>
+<style>
+  :root {
+    --bg: #11151c;
+    --panel: #19202b;
+    --sub: #131924;
+    --border: #2c3748;
+    --text: #e6ecf5;
+    --muted: #93a1b8;
+    --accent: #4aa3ff;
+    --ok: #3bd186;
+    --warn: #f5b942;
+    --bad: #f25f5c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px;
+    font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; display: grid; gap: 14px; }
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 920px) { .panels { grid-template-columns: 1fr; } }
+  h1 { margin: 0; font-size: 22px; }
+  h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  h3 { margin: 12px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 15px;
+  }
+  .subcard {
+    background: var(--sub);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px;
+    margin-top: 10px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .muted { color: var(--muted); font-size: 12px; }
+  input, select, button, textarea {
+    font: inherit;
+    color: var(--text);
+    background: #0f141b;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+  }
+  input[type="color"] { padding: 2px; width: 42px; height: 34px; cursor: pointer; }
+  textarea { width: 100%; resize: vertical; }
+  button { cursor: pointer; background: #223044; border-color: #354965; }
+  button:hover { background: #2c3f59; }
+  button.primary { background: #1e62a8; border-color: #3c86d4; }
+  button.primary:hover { background: #2573c4; }
+  button.danger { background: #6b2427; border-color: #a43b3f; }
+  button.danger:hover { background: #832d31; }
+  .pill-btn { padding: 4px 8px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .alive { background: rgba(59,209,134,.18); color: var(--ok); }
+  .dead { background: rgba(242,95,92,.18); color: var(--bad); }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #223044; color: var(--accent); font-weight: 600; }
+  .timer-big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 10px; }
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 8px;
+    margin: 10px 0 12px;
+  }
+  .slot {
+    display: grid;
+    grid-template-columns: 54px 1fr 104px;
+    gap: 6px;
+    align-items: center;
+    background: #121822;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+  }
+  .slot.locked { opacity: 0.48; border-color: #6b2427; }
+  .slot input.slot-petal { width: 100%; min-width: 0; }
+  .slot label { color: var(--muted); font-size: 12px; }
+  #status { min-height: 20px; font-size: 13px; color: var(--muted); }
+  #status.ok { color: var(--ok); }
+  #status.err { color: var(--bad); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="justify-content: space-between;">
+    <div>
+      <h1>Rift Practice Admin</h1>
+      <div class="muted">Starting Configuration (persists across restarts) &amp; Live Match Actions</div>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <label for="token" class="muted">Admin token:</label>
+      <input id="token" type="password" placeholder="Paste Rift admin token" style="flex:1; min-width:240px;">
+      <button id="save-token" class="primary">Connect</button>
+      <button id="refresh">Refresh</button>
+    </div>
+  </div>
+
+  <div class="panels">
+    <!-- ==================== PANEL 1: STARTING CONFIGURATION ==================== -->
+    <div class="card">
+      <h2>Starting Configuration <span class="tag">Persists across restarts</span></h2>
+      <div class="muted">Applied automatically whenever a new Rift match starts and players spawn in.</div>
+
+      <div class="subcard">
+        <h3>Starting Match Time (minutes)</h3>
+        <div class="row">
+          <input id="cfg-minutes" type="number" min="1" max="60" step="1" style="width:90px;">
+          <button id="save-cfg-minutes" class="primary pill-btn">Save</button>
+          <button class="pill-btn" data-cfg-min="60">60m</button>
+          <button class="pill-btn" data-cfg-min="30">30m</button>
+          <button class="pill-btn" data-cfg-min="15">15m</button>
+          <button class="pill-btn" data-cfg-min="10">10m</button>
+          <span class="muted" id="cfg-minutes-cur"></span>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h3>Starting Player Shield</h3>
+        <div class="row">
+          <input id="starting-shield" type="number" min="0" max="1000000" style="width:105px;">
+          <button id="save-shield" class="primary pill-btn">Save</button>
+          <button class="pill-btn" data-set-shield="0">0</button>
+          <button class="pill-btn" data-set-shield="100">100</button>
+          <button class="pill-btn" data-set-shield="200">200</button>
+          <button class="pill-btn" data-set-shield="500">500</button>
+          <span class="muted" id="shield-current"></span>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h3>Starting Spawn Immunity (seconds)</h3>
+        <div class="row">
+          <input id="cfg-immunity" type="number" min="0" max="600" step="1" style="width:90px;">
+          <button id="save-cfg-immunity" class="primary pill-btn">Save</button>
+          <button class="pill-btn" data-cfg-imm="0">0s</button>
+          <button class="pill-btn" data-cfg-imm="10">10s</button>
+          <button class="pill-btn" data-cfg-imm="30">30s</button>
+          <button class="pill-btn" data-cfg-imm="60">60s</button>
+          <span class="muted" id="cfg-immunity-cur"></span>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h3>Starting Biome</h3>
+        <div class="row">
+          <select id="cfg-biome" style="min-width:160px;"></select>
+          <button id="save-cfg-biome" class="primary pill-btn">Save</button>
+          <span class="muted" id="cfg-biome-cur"></span>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h3>Starting Loadout</h3>
+        <div class="muted">Edit in the Loadout Builder below, then click Save to make it every player's starting gear.</div>
+        <div class="row" style="margin-top:8px;">
+          <button id="save-starter" class="primary">Save Builder as Starting Loadout</button>
+          <button id="load-starter" class="pill-btn">Load Current Starting</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== PANEL 2: LIVE ACTIONS ==================== -->
+    <div class="card">
+      <h2>Live Actions <span class="tag">Current match</span></h2>
+
+      <div class="subcard">
+        <h3>Match Timer</h3>
+        <div class="row">
+          <span class="timer-big" id="timer-display">--:--</span>
+          <span class="muted" id="match-flags">Not connected</span>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button class="primary pill-btn" data-set-rem="1800">30min</button>
+          <button class="pill-btn" data-set-rem="1200">20min</button>
+          <button class="pill-btn" data-set-rem="600">10min</button>
+          <button class="pill-btn" data-set-rem="300">5min</button>
+          <button class="pill-btn" data-set-rem="60">1min</button>
+          <input id="custom-rem" type="number" min="0" max="3600" placeholder="Sec" style="width:76px;">
+          <button id="apply-custom-rem" class="pill-btn">Set</button>
+          <button id="end-match" class="danger pill-btn">End Match</button>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h3>Broadcast Chat Notice</h3>
+        <textarea id="notice-msg" rows="2" placeholder="Message sent to all online players in chat…"></textarea>
+        <div class="row" style="margin-top:6px;">
+          <input id="notice-color" type="color" value="#ffd278" title="Notice text color">
+          <input id="notice-hex" type="text" value="#ffd278" style="width:92px;" maxlength="7">
+          <button id="send-notice" class="primary">Send Notice</button>
+          <span class="muted" id="notice-status"></span>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h3>Move Players (Preserves HP, Shield &amp; Petals)</h3>
+        <div class="row">
+          <select id="target-player" style="min-width:160px;">
+            <option value="*">ALL active players (*)</option>
+          </select>
+          <select id="target-map" style="min-width:130px;"></select>
+          <button id="move-btn" class="primary pill-btn">Move Target</button>
+          <button id="move-all-btn" class="pill-btn">Move ALL</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Player</th><th>Status</th><th>Biome</th><th>Slots</th><th></th></tr>
+          </thead>
+          <tbody id="players-body">
+            <tr><td colspan="5" class="muted">Connect with token to view players.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SHARED LOADOUT BUILDER ==================== -->
+  <div class="card">
+    <div class="row" style="justify-content: space-between;">
+      <h2 style="margin:0;">Loadout Builder</h2>
+      <div class="row">
+        <select id="fill-rarity" title="Quick rarity"></select>
+        <button id="set-all-rarity" class="pill-btn">Set All Rarity</button>
+        <button id="starter-preset" class="pill-btn">Vanilla (4 Basic + 1 Rose)</button>
+        <button id="clear-slots" class="pill-btn">Clear All</button>
+        <button id="toggle-secondary" class="pill-btn">Show Secondary (10-19)</button>
+      </div>
+    </div>
+    <div class="muted" id="slot-budget" style="margin-top:4px; font-weight:600;"></div>
+    <div class="row" style="margin-top:8px;">
+      <textarea id="quick-text" rows="2" placeholder="Paste rarity + petal list (use 'empty' for blank slots)"></textarea>
+    </div>
+    <div class="row" style="margin-top:6px;">
+      <button id="parse-quick" class="pill-btn primary">Parse Text into Slots</button>
+      <button id="preset-user" class="pill-btn">Load Saved Preset</button>
+      <span id="parse-msg" class="muted"></span>
+    </div>
+    <datalist id="petal-datalist"></datalist>
+    <div id="primary-slots" class="slots"></div>
+    <div id="secondary-slots" class="slots hidden"></div>
+    <div class="row">
+      <button id="apply-loadout" class="primary">Live: Apply to Target</button>
+      <button id="apply-loadout-all">Live: Apply to ALL Players</button>
+      <button id="save-starter-2">Config: Save as Starting Loadout</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const RARITIES = ['Common', 'Unusual', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Ultra', 'Super', 'Eternal', 'Unique'];
+  const RARITY_ALIASES = {
+    common: 0, c: 0, unusual: 1, un: 1, rare: 2, r: 2, epic: 3, e: 3,
+    legendary: 4, leg: 4, l: 4, mythic: 5, myth: 5, m: 5, ultra: 6, ult: 6, u: 6,
+    super: 7, sup: 7, s: 7, eternal: 8, ete: 8, unique: 9, uni: 9,
+  };
+  const USER_PRESET = 'rare root rare poo rare bubble rare bubble rare stinger rare stinger rare stinger unusual shell empty empty epic air empty unusual shell common shell rare rose rare rose rare rose';
+  const $ = (id) => document.getElementById(id);
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  let catalog = [];
+  let petalName = new Map();
+  let petalByNorm = new Map();
+  let lastState = null;
+  let showSecondary = false;
+
+  $('token').value = localStorage.getItem('rift_admin_token') || '';
+  const token = () => $('token').value.trim();
+
+  function setStatus(msg, kind = '') {
+    const el = $('status');
+    el.textContent = msg;
+    el.className = kind;
+  }
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  async function api(path, method = 'GET', body) {
+    const headers = { Authorization: 'Bearer ' + token() };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(path, {
+      method, headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    });
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch {}
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function buildRaritySelect(sel, val) {
+    sel.innerHTML = '';
+    RARITIES.forEach((name, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = name;
+      if (i === val) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  const formatPetalOption = (p) => `${p.name} (#${p.id})`;
+
+  function resolvePetalInput(val) {
+    const raw = String(val || '').trim();
+    if (!raw) return 0;
+    const idMatch = raw.match(/\(#(\d+)\)\s*$/) || raw.match(/^#?(\d+)$/);
+    if (idMatch) {
+      const id = Number(idMatch[1]);
+      if (petalName.has(id)) return id;
+    }
+    const key = norm(raw);
+    if (petalByNorm.has(key)) return petalByNorm.get(key);
+    for (const p of catalog) {
+      if (norm(p.name).startsWith(key) && key.length >= 2) return p.id;
+    }
+    return 0;
+  }
+
+  function setPetalInput(inp, typeId) {
+    if (!typeId) { inp.value = ''; return; }
+    inp.value = petalName.has(typeId) ? `${petalName.get(typeId)} (#${typeId})` : String(typeId);
+  }
+
+  function unlockedSlotsForItems(items) {
+    let maxRarity = 0;
+    for (const it of items) maxRarity = Math.max(maxRarity, it.rarity);
+    return { maxRarity, slots: Math.max(5, Math.min(10, 5 + maxRarity)) };
+  }
+
+  function updateSlotBudgetUI() {
+    let maxRarity = 0;
+    let hasAny = false;
+    document.querySelectorAll('.slot').forEach((box) => {
+      if (!box.querySelector('.slot-petal').value.trim()) return;
+      hasAny = true;
+      maxRarity = Math.max(maxRarity, Number(box.querySelector('.slot-rarity').value));
+    });
+    const slots = Math.max(5, Math.min(10, 5 + (hasAny ? maxRarity : 0)));
+    $('slot-budget').textContent = `Rift rule: ${RARITIES[maxRarity]} max → ${slots} primary + ${slots} secondary slots unlocked (Common=5, Unusual=6, Rare=7, Epic=8, Legendary=9, Mythic+=10)`;
+    document.querySelectorAll('.slot').forEach((box) => {
+      const idx = Number(box.dataset.slot);
+      box.classList.toggle('locked', (idx < 10 ? idx : idx - 10) >= slots);
+    });
+  }
+
+  function makeSlot(index, parent) {
+    const box = document.createElement('div');
+    box.className = 'slot';
+    box.dataset.slot = String(index);
+    const lbl = document.createElement('label');
+    lbl.textContent = index < 10 ? `Slot ${index + 1}` : `Sec ${index - 9}`;
+    const pInp = document.createElement('input');
+    pInp.type = 'search';
+    pInp.className = 'slot-petal';
+    pInp.setAttribute('list', 'petal-datalist');
+    pInp.placeholder = 'empty (search…)';
+    pInp.addEventListener('input', updateSlotBudgetUI);
+    const rSel = document.createElement('select');
+    rSel.className = 'slot-rarity';
+    buildRaritySelect(rSel, 2);
+    rSel.addEventListener('change', updateSlotBudgetUI);
+    box.append(lbl, pInp, rSel);
+    parent.appendChild(box);
+  }
+
+  for (let i = 0; i < 10; i++) makeSlot(i, $('primary-slots'));
+  for (let i = 10; i < 20; i++) makeSlot(i, $('secondary-slots'));
+  buildRaritySelect($('fill-rarity'), 7);
+  $('quick-text').value = USER_PRESET;
+  updateSlotBudgetUI();
+
+  function readEditorItems() {
+    const items = [];
+    const unknown = [];
+    document.querySelectorAll('.slot').forEach((box) => {
+      const slot = Number(box.dataset.slot);
+      const raw = box.querySelector('.slot-petal').value.trim();
+      if (!raw) return;
+      const type = resolvePetalInput(raw);
+      const rarity = Number(box.querySelector('.slot-rarity').value);
+      if (type > 0) items.push({ slot, type, rarity });
+      else unknown.push(`Slot ${slot + 1}: "${raw}"`);
+    });
+    if (unknown.length) throw new Error('Unknown petal(s): ' + unknown.join(', '));
+    return items;
+  }
+
+  function loadEditorItems(items, playerSlots = 10) {
+    const bySlot = new Map();
+    let hasSec = false;
+    for (const it of items) {
+      const uiSlot = it.slot < playerSlots ? it.slot : (10 + (it.slot - playerSlots));
+      if (uiSlot >= 10) hasSec = true;
+      bySlot.set(uiSlot, it);
+    }
+    if (hasSec && !showSecondary) {
+      showSecondary = true;
+      $('secondary-slots').classList.remove('hidden');
+      $('toggle-secondary').textContent = 'Hide Secondary (10-19)';
+    }
+    document.querySelectorAll('.slot').forEach((box) => {
+      const idx = Number(box.dataset.slot);
+      const it = bySlot.get(idx);
+      setPetalInput(box.querySelector('.slot-petal'), it ? it.type : 0);
+      if (it) box.querySelector('.slot-rarity').value = String(it.rarity);
+    });
+    updateSlotBudgetUI();
+  }
+
+  function remapEditorItemsForApply(items) {
+    const { maxRarity, slots } = unlockedSlotsForItems(items);
+    const locked = items.filter((it) => (it.slot < 10 ? it.slot : it.slot - 10) >= slots);
+    if (locked.length) {
+      const names = locked.map((it) => (it.slot < 10 ? `Slot ${it.slot + 1}` : `Sec ${it.slot - 9}`));
+      throw new Error(`${names.join(', ')} exceeds ${slots} unlocked slots for ${RARITIES[maxRarity]} max rarity.`);
+    }
+    return items.map((it) => ({ slot: it.slot, type: it.type, rarity: it.rarity }));
+  }
+
+  function parseQuickText(text) {
+    const tokens = String(text || '').trim().split(/[\s,;]+/).filter(Boolean);
+    const items = [], errors = [];
+    let slot = 0, i = 0;
+    while (i < tokens.length && slot < 20) {
+      const low = tokens[i].toLowerCase();
+      if (['empty', 'none', '-', '_'].includes(low)) { slot++; i++; continue; }
+      if (Object.prototype.hasOwnProperty.call(RARITY_ALIASES, low)) {
+        const rarity = RARITY_ALIASES[low];
+        i++;
+        const parts = [];
+        while (i < tokens.length) {
+          const next = tokens[i].toLowerCase();
+          if (['empty', 'none', '-', '_'].includes(next) ||
+              Object.prototype.hasOwnProperty.call(RARITY_ALIASES, next)) break;
+          parts.push(tokens[i]);
+          i++;
+        }
+        const nameStr = parts.join(' ');
+        const type = resolvePetalInput(nameStr);
+        if (type > 0) items.push({ slot, type, rarity });
+        else errors.push(`"${tokens[i - parts.length - 1]} ${nameStr}"`);
+        slot++;
+      } else {
+        errors.push(`"${tokens[i]}"`);
+        i++;
+      }
+    }
+    return { items, errors };
+  }
+
+  function applyQuickText(text) {
+    const { items, errors } = parseQuickText(text);
+    loadEditorItems(items, 10);
+    if (errors.length) {
+      $('parse-msg').textContent = `Skipped unknown: ${errors.join(', ')}`;
+      setStatus(`Loaded ${items.length} petals (${errors.length} unknown)`, 'err');
+    } else {
+      $('parse-msg').textContent = `Parsed ${items.length} petal(s).`;
+    }
+  }
+
+  async function loadCatalog() {
+    const res = await fetch('/world/accounts/policy', { cache: 'no-store' });
+    const data = await res.json();
+    const raw = (data.catalog && Array.isArray(data.catalog.petals)) ? data.catalog.petals : [];
+    catalog = raw.map((p) => ({
+      id: Number(p.id ?? p.type ?? 0),
+      name: String(p.name || p.id || p.type || ''),
+    })).filter((p) => p.id > 0).sort((a, b) => a.id - b.id);
+    petalName = new Map(catalog.map((p) => [p.id, p.name]));
+    petalByNorm = new Map();
+    for (const p of catalog) {
+      const k = norm(p.name);
+      if (k && !petalByNorm.has(k)) petalByNorm.set(k, p.id);
+    }
+    const dl = $('petal-datalist');
+    dl.innerHTML = '';
+    for (const p of catalog) {
+      const opt = document.createElement('option');
+      opt.value = formatPetalOption(p);
+      dl.appendChild(opt);
+    }
+  }
+
+  function fillMapSelect(sel, maps, preferred) {
+    const prev = sel.value;
+    sel.innerHTML = '';
+    for (const m of maps) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      sel.appendChild(opt);
+    }
+    if (prev && maps.includes(prev)) sel.value = prev;
+    else if (preferred && maps.includes(preferred)) sel.value = preferred;
+  }
+
+  function renderState(s) {
+    lastState = s;
+    $('timer-display').textContent = fmtTime(s.remainingSeconds);
+    const flags = [
+      s.ended ? 'ENDED' : (s.started ? 'RUNNING' : 'WAITING FOR READY'),
+      `elapsed ${Math.floor(s.elapsedSeconds)}s`,
+    ];
+    $('match-flags').textContent = flags.join(' · ');
+
+    if (typeof s.startMinutes === 'number') {
+      $('cfg-minutes-cur').textContent = `(current: ${s.startMinutes}m)`;
+      if (document.activeElement !== $('cfg-minutes') && !$('cfg-minutes').value) {
+        $('cfg-minutes').value = String(s.startMinutes);
+      }
+    }
+    if (typeof s.startingShield === 'number') {
+      $('shield-current').textContent = `(current: ${Math.round(s.startingShield)})`;
+      if (document.activeElement !== $('starting-shield') && !$('starting-shield').value) {
+        $('starting-shield').value = String(Math.round(s.startingShield));
+      }
+    }
+    if (typeof s.spawnImmunitySeconds === 'number') {
+      $('cfg-immunity-cur').textContent = `(current: ${Math.round(s.spawnImmunitySeconds)}s)`;
+      if (document.activeElement !== $('cfg-immunity') && !$('cfg-immunity').value) {
+        $('cfg-immunity').value = String(Math.round(s.spawnImmunitySeconds));
+      }
+    }
+    const maps = s.maps || [];
+    if (s.startBiome) $('cfg-biome-cur').textContent = `(current: ${s.startBiome})`;
+    fillMapSelect($('cfg-biome'), maps, s.startBiome);
+    fillMapSelect($('target-map'), maps, s.startBiome);
+
+    const targetSel = $('target-player');
+    const prevTarget = targetSel.value || '*';
+    targetSel.innerHTML = '<option value="*">ALL active players (*)</option>';
+    for (const p of (s.players || [])) {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.textContent = `${p.name}${p.alive ? '' : ' (dead)'} — ${p.map}`;
+      targetSel.appendChild(opt);
+    }
+    if ([...targetSel.options].some((o) => o.value === prevTarget)) targetSel.value = prevTarget;
+
+    const tbody = $('players-body');
+    if (!s.players || !s.players.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">No players yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    for (const p of s.players) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${p.name}</strong></td>
+        <td><span class="badge ${p.alive ? 'alive' : 'dead'}">${p.left ? 'LEFT' : (p.alive ? 'ALIVE' : 'DEAD')}</span></td>
+        <td>${p.map || '—'}</td>
+        <td>${p.slots}</td>
+        <td></td>
+      `;
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn';
+      btn.textContent = 'Load';
+      btn.onclick = () => {
+        $('target-player').value = p.name;
+        loadEditorItems(p.equipment || [], p.slots || 8);
+        setStatus(`Loaded ${p.name}'s loadout`, 'ok');
+      };
+      tr.lastElementChild.appendChild(btn);
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function refresh() {
+    if (!token()) return;
+    try {
+      const s = await api('/world/rift/admin/state');
+      renderState(s);
+      if ($('status').className === 'err') setStatus('Connected', 'ok');
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+
+  // Starting Configuration handlers
+  async function saveConfig(patch) {
+    try {
+      await api('/world/rift/admin/config', 'PATCH', patch);
+      setStatus('Saved starting configuration (persists across restarts)!', 'ok');
+      refresh();
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+  $('save-cfg-minutes').onclick = () => saveConfig({ startMinutes: Number($('cfg-minutes').value) });
+  document.querySelectorAll('[data-cfg-min]').forEach((b) => {
+    b.onclick = () => {
+      $('cfg-minutes').value = b.dataset.cfgMin;
+      saveConfig({ startMinutes: Number(b.dataset.cfgMin) });
+    };
+  });
+  $('save-cfg-biome').onclick = () => saveConfig({ startBiome: $('cfg-biome').value });
+  $('save-cfg-immunity').onclick = () => saveConfig({ spawnImmunitySeconds: Number($('cfg-immunity').value) });
+  document.querySelectorAll('[data-cfg-imm]').forEach((b) => {
+    b.onclick = () => {
+      $('cfg-immunity').value = b.dataset.cfgImm;
+      saveConfig({ spawnImmunitySeconds: Number(b.dataset.cfgImm) });
+    };
+  });
+
+  async function saveShield(v) {
+    if (!Number.isFinite(v) || v < 0) return setStatus('Invalid shield value', 'err');
+    try {
+      await api('/world/rift/admin/shield', 'PATCH', { startingShield: v });
+      $('starting-shield').value = String(v);
+      setStatus(`Starting shield set to ${v} (persists across restarts)!`, 'ok');
+      refresh();
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+  $('save-shield').onclick = () => saveShield(Number($('starting-shield').value));
+  document.querySelectorAll('[data-set-shield]').forEach((b) => {
+    b.onclick = () => saveShield(Number(b.dataset.setShield));
+  });
+
+  async function saveStarterLoadout() {
+    let items;
+    try { items = remapEditorItemsForApply(readEditorItems()); }
+    catch (e) { setStatus(e.message, 'err'); return; }
+    try {
+      await api('/world/rift/admin/starter', 'PATCH', { items });
+      setStatus(`Saved ${items.length} petal(s) as starting loadout!`, 'ok');
+      refresh();
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+  $('save-starter').onclick = saveStarterLoadout;
+  $('save-starter-2').onclick = saveStarterLoadout;
+  $('load-starter').onclick = () => {
+    if (!lastState || !lastState.startingLoadout) return setStatus('Connect first', 'err');
+    loadEditorItems(lastState.startingLoadout, lastState.startingSlots || 8);
+    setStatus('Loaded current starting loadout', 'ok');
+  };
+
+  // Live Actions handlers
+  $('save-token').onclick = () => {
+    localStorage.setItem('rift_admin_token', token());
+    refresh().then(() => setStatus('Connected', 'ok'));
+  };
+  $('refresh').onclick = refresh;
+
+  document.querySelectorAll('[data-set-rem]').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await api('/world/rift/admin/timer', 'PATCH', { remainingSeconds: Number(btn.dataset.setRem) });
+        setStatus(`Timer set to ${fmtTime(Number(btn.dataset.setRem))}`, 'ok');
+        refresh();
+      } catch (e) { setStatus(e.message, 'err'); }
+    };
+  });
+  $('apply-custom-rem').onclick = async () => {
+    const val = Number($('custom-rem').value);
+    if (!Number.isFinite(val) || val < 0) return setStatus('Enter valid seconds', 'err');
+    try {
+      await api('/world/rift/admin/timer', 'PATCH', { remainingSeconds: val });
+      setStatus(`Timer set to ${fmtTime(val)}`, 'ok');
+      refresh();
+    } catch (e) { setStatus(e.message, 'err'); }
+  };
+  $('end-match').onclick = async () => {
+    try {
+      await api('/world/rift/admin/end', 'POST', {});
+      setStatus('Match ended — restarting shortly!', 'ok');
+      refresh();
+    } catch (e) { setStatus(e.message, 'err'); }
+  };
+
+  // Notice broadcast
+  $('notice-color').oninput = () => { $('notice-hex').value = $('notice-color').value; };
+  $('notice-hex').oninput = () => {
+    if (/^#[0-9a-fA-F]{6}$/.test($('notice-hex').value)) $('notice-color').value = $('notice-hex').value;
+  };
+  $('send-notice').onclick = async () => {
+    const message = $('notice-msg').value;
+    const color = $('notice-hex').value.trim();
+    if (!message.trim()) return setStatus('Enter a message first', 'err');
+    try {
+      const res = await api('/world/rift/admin/notice', 'POST', { message, color });
+      $('notice-status').textContent = `Sent to ${res.recipients} player(s)`;
+      $('notice-msg').value = '';
+      setStatus(`Broadcast sent to ${res.recipients} player(s)!`, 'ok');
+    } catch (e) { setStatus(e.message, 'err'); }
+  };
+
+  async function applyMove(target) {
+    const map = $('target-map').value;
+    if (!map) return;
+    try {
+      await api('/world/rift/admin/move', 'PATCH', { target, map });
+      setStatus(`Moved ${target} -> ${map}`, 'ok');
+      setTimeout(refresh, 250);
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+  $('move-btn').onclick = () => applyMove($('target-player').value);
+  $('move-all-btn').onclick = () => applyMove('*');
+
+  async function applyLoadout(target) {
+    let items;
+    try { items = remapEditorItemsForApply(readEditorItems()); }
+    catch (e) { setStatus(e.message, 'err'); return; }
+    try {
+      await api('/world/rift/admin/loadout', 'PATCH', { target, items });
+      setStatus(`Applied ${items.length} petal(s) to ${target}`, 'ok');
+      setTimeout(refresh, 200);
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+  $('apply-loadout').onclick = () => applyLoadout($('target-player').value);
+  $('apply-loadout-all').onclick = () => applyLoadout('*');
+
+  // Shared Loadout Builder helpers
+  $('parse-quick').onclick = () => applyQuickText($('quick-text').value);
+  $('preset-user').onclick = () => { $('quick-text').value = USER_PRESET; applyQuickText(USER_PRESET); };
+  $('set-all-rarity').onclick = () => {
+    const r = $('fill-rarity').value;
+    document.querySelectorAll('.slot-rarity').forEach((sel) => { sel.value = r; });
+    updateSlotBudgetUI();
+  };
+  $('starter-preset').onclick = () => {
+    loadEditorItems([
+      { slot: 0, type: 1, rarity: 0 }, { slot: 1, type: 1, rarity: 0 },
+      { slot: 2, type: 1, rarity: 0 }, { slot: 3, type: 1, rarity: 0 },
+      { slot: 4, type: 5, rarity: 0 },
+    ], 5);
+  };
+  $('clear-slots').onclick = () => loadEditorItems([], 10);
+  $('toggle-secondary').onclick = () => {
+    showSecondary = !showSecondary;
+    $('secondary-slots').classList.toggle('hidden', !showSecondary);
+    $('toggle-secondary').textContent = showSecondary ? 'Hide Secondary (10-19)' : 'Show Secondary (10-19)';
+  };
+
+  loadCatalog().then(() => {
+    applyQuickText(USER_PRESET);
+    if (token()) refresh();
+  }).catch((e) => setStatus(e.message, 'err'));
+  setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>
