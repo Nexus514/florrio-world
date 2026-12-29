@@ -376,4 +376,44 @@ AccountResponse handle_talent_presets_request(std::string_view method,
   }
   return {200, talent_presets_json(state)};
 }
+
+AccountResponse handle_loadouts_request(std::string_view method, std::string_view authorization,
+                                        std::string_view content_type, std::string_view body,
+                                        store::Guests& guests, app::Sessions& sessions) {
+  if (method != "GET" && method != "POST") {
+    return error(405, "method-not-allowed");
+  }
+  const auto account = authenticated_account(authorization, guests);
+  if (account.empty()) {
+    return error(401, "invalid-token");
+  }
+  if (method == "GET") {
+    const auto state = sessions.export_loadouts(account);
+    return {200, "{\"data\":" + core::quote_json(state.data) +
+                     ",\"count\":" + std::to_string(state.count) + "}"};
+  }
+  if (auto failure = validate_json_body(body, content_type, 16384)) {
+    return *failure;
+  }
+  core::JsonValue input;
+  try {
+    input = core::parse_json(body);
+  } catch (const core::JsonError&) {
+    return error(400, "invalid-request");
+  }
+  if (!input.is_object() || input.size() != 1) {
+    return error(400, "invalid-request");
+  }
+  const auto* data = input.find("data");
+  if (!data || !data->is_string()) {
+    return error(400, "invalid-request");
+  }
+  const auto state = sessions.import_loadouts(account, data->as_string());
+  if (!state.ok) {
+    const unsigned status = state.error == "unknown-account" ? 401 : 400;
+    return error(status, state.error.empty() ? "invalid-loadouts" : state.error);
+  }
+  return {200, "{\"ok\":true,\"count\":" + std::to_string(state.count) +
+                   ",\"data\":" + core::quote_json(state.data) + "}"};
+}
 }  // namespace florr::net

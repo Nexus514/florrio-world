@@ -143,7 +143,7 @@ struct WorldSettings {
   ForgeCooldown forge_cooldown;
   std::uint32_t super_spawn_cooldown_seconds{900};
   std::map<std::uint32_t, std::uint32_t> super_spawn_cooldowns;
-  std::uint32_t area_per_mob{1'000'000};
+  std::uint32_t area_per_mob{400'000};
   std::map<std::string, std::uint32_t> area_per_mob_overrides;
   std::uint32_t daily_login_stars{};
   bool cancel_mark_confinement{};

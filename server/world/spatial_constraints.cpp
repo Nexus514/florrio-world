@@ -326,13 +326,31 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
     std::uint32_t index;
     std::optional<InteractionRules::Response> response;
   };
+  const auto pushable_ground_petal = [](const EntityProfile& value) {
+    if (value.kind != EntityKind::petal || value.orbit || value.web_flight) {
+      return false;
+    }
+    switch (value.petal) {
+      case Petal::pollen:
+      case Petal::ankh:
+      case Petal::uranium:
+      case Petal::monstera:
+      case Petal::honey:
+        return true;
+      default:
+        return false;
+    }
+  };
   const ContactCandidates<128, Pair> pairs(tasks, bodies.size(), [&](std::size_t first, auto& pool) {
     const auto start = pool.size();
     auto& entry = *bodies[first];
     const auto& value = *entry.profile;
-    entry.velocity = entry.collider.solid
+    entry.velocity = (value.mob == Mob::garbage && value.projectile_attached)
+        ? core::Vec2{}
+        : entry.collider.solid
         ? (entry.body->position - value.previous_position - value.knockback_displacement) *
               retained_per_travel + value.knockback
+        : pushable_ground_petal(value) ? value.knockback
         : value.kind == EntityKind::petal && !value.web_flight ? value.orbit_velocity * 1000
                                                                : value.velocity;
     const auto area = core::aabb_around(entry.body->position, value.radius);
@@ -359,7 +377,8 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
     auto& body = *entry.body;
     const auto& value = *entry.profile;
     const auto before = body.position;
-    if (value.kind == EntityKind::mob || value.petal == Petal::moon || value.petal == Petal::wax) {
+    if (value.kind == EntityKind::mob || value.petal == Petal::moon || value.petal == Petal::wax ||
+        pushable_ground_petal(value)) {
       body.position = map_->resolve_mob_move(body.position, displacement, value.radius);
     } else if (value.kind == EntityKind::player) {
       body.position = map_->resolve_move(body.position, displacement, value.radius);
@@ -368,13 +387,13 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
     }
     entry.spatial_dirty = entry.spatial_dirty || body.position != before;
   };
-  const auto impulse = [](ContactBody& entry, core::Vec2 delta) {
+  const auto impulse = [&](ContactBody& entry, core::Vec2 delta) {
     if (!entry.collider.dynamic) {
       return;
     }
     entry.velocity += delta;
     auto& value = *entry.profile;
-    if (entry.collider.solid) {
+    if (entry.collider.solid || pushable_ground_petal(value)) {
       value.knockback += delta;
     } else if (value.kind == EntityKind::petal && !value.web_flight) {
       value.orbit_velocity += delta / 1000;
@@ -454,6 +473,20 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
         impulse(wax, outward * incoming);
         continue;
       }
+      const bool a_ground = pushable_ground_petal(a);
+      const bool b_ground = pushable_ground_petal(b);
+      if (a_ground != b_ground) {
+        auto& pusher = b_ground ? left : right;
+        auto& ground = b_ground ? right : left;
+        const auto outward = b_ground ? normal : normal * -1;
+        // One-way push: projectiles, petals, flowers, and mobs shove ground
+        // petals out of their path without bouncing off them.
+        push(ground, outward * overlap);
+        const double incoming =
+            std::max(0.0, (pusher.velocity - ground.velocity).dot(outward));
+        impulse(ground, outward * incoming);
+        continue;
+      }
       // LOCAL: underground Worm pushes surfaced Worm
       if (a.mob == Mob::worm && b.mob == Mob::worm &&
           left.collider.underground != right.collider.underground) {
@@ -473,7 +506,11 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
         }
         continue;
       }
+      const bool left_carried_garbage = a.mob == Mob::garbage && a.projectile_attached;
+      const bool right_carried_garbage = b.mob == Mob::garbage && b.projectile_attached;
+      const bool carried_garbage_pair = left_carried_garbage || right_carried_garbage;
       const bool mass_path = left.collider.dynamic && right.collider.dynamic;
+      const bool weighted = mass_path || carried_garbage_pair;
       // Radius-squared weighting is consistent with the recorded separation
       // and velocity-change samples (docs/recording/sewers-knockback.md).
       const double effective_a = a.radius * a.radius;
@@ -486,8 +523,8 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
       // as other contacts in a crowd keep the bodies overlapping.
       const double normal_velocity = (left.velocity - right.velocity).dot(normal);
       const double incoming = distance > 0 ? std::max(0.0, normal_velocity) : 0;
-      const double response_a = 2 * incoming * (mass_path ? weight_a : 1);
-      const double response_b = 2 * incoming * (mass_path ? weight_b : 1);
+      const double response_a = 2 * incoming * (weighted ? weight_a : 1);
+      const double response_b = 2 * incoming * (weighted ? weight_b : 1);
       const double received_a = response_scale(left, right);
       const double received_b = response_scale(right, left);
       // Both impulses use the pair's velocities before either has been updated.
@@ -504,6 +541,33 @@ void WorldInstance::resolve_body_collisions(double dt, const TickTasks& tasks) {
       if (mass_path) {
         push(left, normal * (-overlap * weight_a));
         push(right, normal * (overlap * weight_b));
+      } else if (carried_garbage_pair) {
+        // Carried Garbage stays attached to its Silverfish, so don't treat it
+        // as infinite mass: weight the other body's response by radius-squared
+        // mass and transfer the recoil push/impulse to the carrying Silverfish.
+        push(left, normal * (-overlap * weight_a));
+        push(right, normal * (overlap * weight_b));
+        const auto recoil_carrier = [&](core::EntityId carrier_id, core::Vec2 push_delta,
+                                        core::Vec2 impulse_delta) {
+          if (carrier_id.slot >= body_by_slot.size() || !body_by_slot[carrier_id.slot]) {
+            return;
+          }
+          auto& carrier = *bodies[body_by_slot[carrier_id.slot] - 1];
+          if (carrier.body->id != carrier_id) {
+            return;
+          }
+          push(carrier, push_delta);
+          if (response == InteractionRules::Response::impulse) {
+            impulse(carrier, impulse_delta);
+          }
+        };
+        if (left_carried_garbage && !right_carried_garbage) {
+          recoil_carrier(a.projectile_source, normal * (-overlap * weight_a),
+                         normal * (-response_a * received_a));
+        } else if (right_carried_garbage && !left_carried_garbage) {
+          recoil_carrier(b.projectile_source, normal * (overlap * weight_b),
+                         normal * (response_b * received_b));
+        }
       } else {
         push(left, normal * -overlap);
         const auto residual = right.body->position - left.body->position;

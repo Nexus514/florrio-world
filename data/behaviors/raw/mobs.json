@@ -351,7 +351,7 @@
     ],
     "mechanics": {
       "eggRarityOffset": 1,
-      "soldierSummonCap": 20,
+      "soldierSummonCap": 19,
       "idleSpeed": 90,
       "movementResponse": 10,
       "eggHatchSeconds": 1.0,
@@ -548,7 +548,7 @@
         "mob": "hornet",
         "count": 1,
         "trigger": "periodic",
-        "intervalSeconds": 5
+        "intervalSeconds": 15
       }
     ],
     "mechanics": {
@@ -590,8 +590,8 @@
       "specialSpinRadiansPerSecond": 3,
       "specialIntervalMaxSeconds": 15,
       "specialRecoilVariation": 0.2,
-      "summonWindupSeconds": 0.8,
-      "maxSummons": 2,
+      "summonWindupSeconds": 2,
+      "maxSummons": 7,
       "specialRecoil": 400
     },
     "segments": null,
@@ -1729,7 +1729,7 @@
     "mechanics": {
       "defensiveHealthFraction": 0.05,
       "healthDrainsOverTime": true,
-      "lifespanSeconds": 180,
+      "lifespanSeconds": 600,
       "immuneToPlayerDamageWhileFriendly": true,
       "corruptedFormWhenSpawnerHasCorruption": true,
       "spawnChanceFromFireAntBurrow": 0.05,
@@ -3025,7 +3025,7 @@
         "mob": "wasp",
         "count": 1,
         "trigger": "periodic",
-        "intervalSeconds": 5
+        "intervalSeconds": 15
       }
     ],
     "mechanics": {
@@ -3039,7 +3039,7 @@
       "recoilOnFire": true,
       "predictsTargetMovementMinRarity": "epic",
       "firesFasterMinRarity": "legendary",
-      "superSummonMaxAlive": 2,
+      "superSummonMaxAlive": 7,
       "superSummonRarity": "one_below_parent",
       "superSummonTelegraph": "native state bit2 for0.8s before one birth",
       "superSpinAttack": "native state bit4 for2s, then clockwise3rad/s for5s; one lower-rarity seed per simulation tick, released on the next tick with forward recoil",
@@ -3074,8 +3074,8 @@
       "specialIntervalSeconds": 10,
       "specialIntervalMaxSeconds": 15,
       "specialRecoilVariation": 0.2,
-      "summonWindupSeconds": 0.8,
-      "maxSummons": 2,
+      "summonWindupSeconds": 2,
+      "maxSummons": 7,
       "specialRecoil": 400
     },
     "segments": null,
@@ -3692,7 +3692,7 @@
       "idleSpeed": 100,
       "movementResponse": 8,
       "wanderPauseChance": 0,
-      "surfaceSeconds": 1.5,
+      "surfaceSeconds": 2.5,
       "burrowSeconds": 2.0,
       "surfaceWindupSeconds": 1.0,
       "surfaceRange": 12,
@@ -3725,10 +3725,10 @@
       "reference/wiki/en/mobs/Worm_-_Worm_Guts.md",
       "reference/wiki/en/mobs/Worm.md"
     ],
-    "aggro": "aggressive",
+    "aggro": "passive",
     "aggroMinRarity": null,
     "idle": "stationary",
-    "pursuit": "segment",
+    "pursuit": "none",
     "speedClass": null,
     "attackKinds": [
       "contact"
@@ -3874,7 +3874,7 @@
         "mob": "wasp_mecha",
         "count": 1,
         "trigger": "periodic",
-        "intervalSeconds": 5
+        "intervalSeconds": 15
       }
     ],
     "mechanics": {
@@ -3899,7 +3899,7 @@
       "recoilOnFire": true,
       "summonMinRarity": "super",
       "summonedMobRarity": "one_below_parent",
-      "summonMaxAlive": 2,
+      "summonMaxAlive": 7,
       "circlingBarrageMinRarity": "super",
       "spawnRatePercentFactory": 39.2,
       "aggroRetentionScale": 1.5,
@@ -3935,8 +3935,8 @@
       "specialIntervalSeconds": 10,
       "specialIntervalMaxSeconds": 15,
       "specialRecoilVariation": 0.2,
-      "summonWindupSeconds": 0.8,
-      "maxSummons": 2,
+      "summonWindupSeconds": 2,
+      "maxSummons": 7,
       "specialRecoil": 400
     },
     "segments": null,
@@ -4181,6 +4181,7 @@
       "auraTrigger": "first_damage",
       "auraPersistent": true,
       "auraRadiusScalesWithRarity": true,
+      "auraRadiusPerRadius": 3.3031,
       "auraDamageType": "poison",
       "spawnRatePercentFactory": 1.8
     },
@@ -4283,7 +4284,7 @@
       "docs/protocol/pyramid-mobs.md"
     ],
     "aggro": "aggressive",
-    "aggroMinRarity": "super",
+    "aggroMinRarity": null,
     "idle": "wander",
     "pursuit": "direct",
     "speedClass": "moderately_fast",
@@ -4470,11 +4471,11 @@
     ],
     "mechanics": {
       "flySpawnIntervalSeconds": 10,
-      "maxConcurrentFlies": 3,
-      "maxTotalFlies": 6,
+      "maxConcurrentFlies": 5,
+      "maxTotalFlies": 5,
       "flyRarity": "same",
-      "superSpawnsUltraFlies": true,
-      "superUnlimitedFlies": true,
+      "superSpawnsUltraFlies": false,
+      "superUnlimitedFlies": false,
       "noKnockbackWhileCarried": true,
       "immuneToStatusWhileCarried": true,
       "deathFlyChance": 0.5,

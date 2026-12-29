@@ -444,6 +444,7 @@ void WorldInstance::apply_respawn(const RespawnQueueEntry& entry) {
     return;
   }
   remove_owned_entities(entry.life);
+  clear_damage_credit(account);
   second_chance_ready_.erase(account);
   start_hel_second_chance_cooldown(account);
   profiles_.erase(previous_body);
@@ -460,6 +461,22 @@ void WorldInstance::apply_respawn(const RespawnQueueEntry& entry) {
   input_queue_.erase(entry.connection);
   if (const auto* body = store_.find(result.body)) {
     record(event::Respawn{}, result.body, result.life, body->position);
+  }
+}
+
+void WorldInstance::clear_damage_credit(core::AccountId account) {
+  if (!account.valid()) return;
+  for (auto& [entity, table] : contributions_) {
+    (void)entity;
+    table.erase(account);
+  }
+  for (auto& [entity, table] : super_damage_) {
+    (void)entity;
+    table.erase(account);
+  }
+  for (auto& [entity, table] : worm_guts_last_contributions_) {
+    (void)entity;
+    table.erase(account);
   }
 }
 
@@ -488,6 +505,7 @@ bool WorldInstance::mark_respawn(core::LifeId life, std::optional<core::Vec2> re
   const auto result = players_.respawn(connection, life, *spawn);
   if (!result.ok) return false;
   remove_owned_entities(life);
+  clear_damage_credit(account);
   profiles_.erase(previous_body);
   second_chance_ready_.erase(account);
   start_hel_second_chance_cooldown(account);
@@ -723,15 +741,14 @@ void WorldInstance::update_knockback(double dt, const TickTasks& tasks) {
     if (!entry) return;
     auto& [entity, value] = *entry;
     value.knockback_displacement = {};
-    const bool ground_uranium = value.kind == EntityKind::petal &&
-                                value.petal == Petal::uranium && !value.orbit;
-    const bool ground_throwable =
-        ground_uranium ||
-        (value.kind == EntityKind::petal && !value.orbit &&
-         (value.petal == Petal::honey || value.petal == Petal::monstera));
+    const bool pushable_ground =
+        value.kind == EntityKind::petal && !value.orbit && !value.web_flight &&
+        (value.petal == Petal::pollen || value.petal == Petal::ankh ||
+         value.petal == Petal::uranium || value.petal == Petal::honey ||
+         value.petal == Petal::monstera);
     if (value.kind != EntityKind::player && value.kind != EntityKind::mob &&
         value.kind != EntityKind::npc &&
-        value.petal != Petal::moon && value.petal != Petal::wax && !ground_throwable) {
+        value.petal != Petal::moon && value.petal != Petal::wax && !pushable_ground) {
       return;
     }
     const bool charging = value.kind == EntityKind::player && value.portal_charging &&
@@ -786,10 +803,8 @@ void WorldInstance::update_knockback(double dt, const TickTasks& tasks) {
       }
     } else {
       const auto travel = value.knockback * ((drag_scale - retention * drag_scale) / 1000);
-      body->position = ground_uranium
-                           ? before + travel
-                       : value.kind == EntityKind::mob || value.petal == Petal::moon ||
-                                 value.petal == Petal::wax
+      body->position = value.kind == EntityKind::mob || value.petal == Petal::moon ||
+                               value.petal == Petal::wax || pushable_ground
                            ? map_->resolve_mob_move(before, travel, value.radius)
                            : map_->resolve_move(before, travel, value.radius);
       value.knockback = value.knockback * retention;

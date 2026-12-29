@@ -20,8 +20,10 @@ bool is_main_map(std::string_view map) {
   return std::ranges::find(main_maps, map) != main_maps.end();
 }
 const std::string& timing_group(const std::string& route) {
-  static const std::string mound = "mound", crystal_room = "crystal_room";
+  static const std::string mound = "mound", worm = "worm", crystal_room = "crystal_room";
   if (route.starts_with("mound-")) return mound;
+  // LOCAL: worm swallow interior map
+  if (route.starts_with("worm-")) return worm;
   if (route.starts_with("crystal_room:")) return crystal_room;
   return route;
 }
@@ -486,11 +488,12 @@ void WorldRouter::load_maps(const std::filesystem::path& index) {
   const auto base = std::filesystem::weakly_canonical(index.parent_path());
   for (const auto& entry : root.at("maps").items()) {
     const auto& name = entry.at("mapId").as_string();
+    const bool worm_map = name == "worm";
     const bool rift = primary_.map().map_id().starts_with("br/");
-    if (rift != name.starts_with("br/")) continue;
+    if (!worm_map && rift != name.starts_with("br/")) continue;
     const bool mound = name.size() == 9 && name.starts_with("ant_hole") &&
                        name.back() >= '1' && name.back() <= '5';
-    if (!rift && !entry.at("enabled").as_bool() && !mound) {
+    if (!rift && !entry.at("enabled").as_bool() && !mound && !worm_map) {
       continue;
     }
     const auto path = std::filesystem::weakly_canonical(base / entry.at("compiled").as_string());
@@ -506,6 +509,10 @@ void WorldRouter::load_maps(const std::filesystem::path& index) {
     }
     if (mound) {
       mound_maps_.emplace(name, std::move(map));
+      continue;
+    }
+    if (worm_map) {
+      worm_map_ = std::move(map);
       continue;
     }
     if (map->map_id() != primary_.map().map_id()) {
@@ -954,6 +961,12 @@ TransferOperation WorldRouter::transfer_to(core::AccountId account,
     return result;
   }
   result.phase = TransferPhase::active;
+  if (auto* source_ext = exterior_world(source); source_ext != exterior_world(target)) {
+    source->clear_damage_credit(account);
+    if (source_ext != source) {
+      source_ext->clear_damage_credit(account);
+    }
+  }
   const auto& map = target->map().map_id();
   if (is_main_map(map)) {
     for (const auto& [route, instance] : worlds_) {
@@ -1146,10 +1159,12 @@ void WorldRouter::finish_step(std::exception_ptr error) {
   if (error) std::rethrow_exception(error);
   update_marks();
   update_termite_mounds();
+  update_worms();
   prune_private_worlds();
   // Keep pooled private-world samples for the window after their instances close.
   std::erase_if(map_timings_, [&](const auto& item) {
-    return item.first != "mound" && item.first != "crystal_room" && !worlds_.contains(item.first);
+    return item.first != "mound" && item.first != "worm" && item.first != "crystal_room" &&
+           !worlds_.contains(item.first);
   });
   struct Trigger {
     core::AccountId account;

@@ -434,23 +434,45 @@ bool WorldInstance::MobMotion::follow_summoner() {
   if (has_shooter_specials(brain.summoner_kind) ||
       (brain.summoner_kind == Mob::ant_hole && mob.mob == Mob::ant_queen)) {
     const auto* parent = world.store_.find(brain.summoner);
-    if (parent && parent->alive) {
+    const auto* parent_profile = world.profile(brain.summoner);
+    const bool shooter_parent = has_shooter_specials(brain.summoner_kind);
+    const bool parent_alive =
+        parent && parent->alive && parent_profile && parent_profile->health > 0;
+    if (parent_alive) {
       brain.home = parent->position;
+      brain.home_radius = parent_profile->radius;
+    } else if (shooter_parent) {
+      brain.returning_home = false;
+      return false;
     }
     const auto offset = brain.home - body->position;
-    const double tether = brain.summoner_kind == Mob::ant_hole
-                              ? behavior.mechanic("holeLeashDistance", 1100) + mob.radius
-                              : behavior.mechanic("summonerFollowDistance", 220) + mob.radius;
+    const double distance = offset.length();
+    const double follow =
+        brain.summoner_kind == Mob::ant_hole
+            ? behavior.mechanic("holeLeashDistance", 1100) + mob.radius
+            : behavior.mechanic("summonerFollowDistance", 220) + brain.home_radius + mob.radius;
+    const double hard_leash =
+        shooter_parent
+            ? behavior.mechanic("summonerLeashDistance", 600) + brain.home_radius + mob.radius
+            : follow;
+    if (shooter_parent && distance > hard_leash) {
+      brain.returning_home = true;
+    }
+    if (shooter_parent && brain.returning_home && distance <= follow) {
+      brain.returning_home = false;
+      return false;
+    }
     const bool returning =
-        offset.length() > tether && (brain.summoner_kind == Mob::ant_hole || !target_body);
+        shooter_parent ? (brain.returning_home || (!target_body && distance > follow))
+                       : (distance > follow);
     if (returning) {
       brain.target = {};
       auto heading = core::normalized_or(offset, body->facing, 1e-9);
-      if (has_shooter_specials(brain.summoner_kind)) {
+      if (shooter_parent) {
         brain.phase += 3.2 * mob_dt;
         heading = core::rotate(heading, 0.4 * std::sin(brain.phase));
       }
-      advance_motion(heading * std::min(speed, (offset.length() - tether) / mob_dt));
+      advance_motion(heading * std::min(speed, std::max(0.0, distance - follow) / mob_dt));
       return true;
     }
   }
@@ -522,6 +544,8 @@ bool WorldInstance::MobMotion::burrow() {
       (mob.mob == Mob::centipede_desert_body && !brain.leader.valid())) {
     constexpr double desert_surface_min = 7.5;
     constexpr double desert_surface_max = 12.5;
+    constexpr double desert_burrow_min = 5.0;
+    constexpr double desert_burrow_max = 10.0;
     if (brain.burrow_until <= 0) {
       brain.burrow_until =
           world.elapsed_ + std::lerp(desert_surface_min, desert_surface_max,
@@ -536,10 +560,12 @@ bool WorldInstance::MobMotion::burrow() {
         brain.provoked = false;
       }
       brain.burrow_until =
-          world.elapsed_ + (brain.underground
-                                ? behavior.mechanic("burrowSeconds", 3)
-                                : std::lerp(desert_surface_min, desert_surface_max,
-                                            world.rng_.unit(core::RngStream::ecology)));
+          world.elapsed_ +
+          (brain.underground
+               ? std::lerp(desert_burrow_min, desert_burrow_max,
+                           world.rng_.unit(core::RngStream::ecology))
+               : std::lerp(desert_surface_min, desert_surface_max,
+                           world.rng_.unit(core::RngStream::ecology)));
       world.record(brain.underground
              ? WorldEventPayload{event::MobBurrow{event::BurrowMechanism::desert_cycle}}
              : WorldEventPayload{event::MobSurface{event::BurrowMechanism::desert_cycle}},
@@ -559,6 +585,21 @@ bool WorldInstance::MobMotion::burrow() {
       brain.burrow_until = world.elapsed_ + behavior.mechanic("surfaceSeconds", 1.5);
       world.record(event::MobSurface{event::BurrowMechanism::burrow},
                    entity, body->life, body->position);
+      // LOCAL: worm swallow interior map
+      if (mob.rarity >= Rarity::super && !mob.owner.valid()) {
+        for (const auto& [account, player] : world.players_.present()) {
+          if (player.phase != sim::PlayerPhase::alive || !player.controller.valid()) continue;
+          const auto* pbody = world.store_.find(player.body);
+          const auto* pprof = world.profile(player.body);
+          if (!pbody || !pprof || pprof->health <= 0) continue;
+          if (pprof->status.burrow_until > world.elapsed_ ||
+              world.elapsed_ + 1e-9 < pprof->status.invulnerable_until) continue;
+          const double reach = mob.radius + pprof->radius;
+          if ((pbody->position - body->position).squared_length() <= reach * reach) {
+            world.pending_worm_swallows_.push_back({entity, account, player.controller, player.life});
+          }
+        }
+      }
     }
     return true;
   }
@@ -1048,13 +1089,15 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
           advance_motion(direction * speed, response);
         }
         const double remaining = (target_body->position - body->position).length();
+        const double target_radius = target_profile ? target_profile->radius : player_radius;
+        const bool under_target = remaining <= target_radius;
         const double close_radius = std::max(150.0, mob.radius * 3.0);
         const bool in_close_range = remaining <= close_radius;
         const bool out_of_range = remaining > close_radius * 1.25;
         const bool blocked_timeout =
             update_worm_blocked(&world, entity, target_body->id, world.elapsed_,
                                 in_close_range, out_of_range);
-        if (blocked_timeout && remaining > 2.0) {
+        if (blocked_timeout && !under_target) {
           brain.movement_velocity = {};
           brain.surface_at = std::max(
               brain.burrow_until, world.elapsed_ + behavior.mechanic("surfaceWindupSeconds", 1.0));
@@ -1062,7 +1105,7 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
                        entity, body->life, body->position);
           break;
         }
-        if (remaining <= 2.0) {
+        if (under_target) {
           brain.movement_velocity = {};
           brain.surface_at = std::max(
               brain.burrow_until, world.elapsed_ + behavior.mechanic("surfaceWindupSeconds", 1.0));
@@ -1165,24 +1208,23 @@ void WorldInstance::MobMotion::pursue(bool fleeing) {
     }
     case MobPursuit::flee: {
       const double fraction = mob.max_health > 0 ? mob.health / mob.max_health : 1;
-      const auto* target_profile = world.profile(target_body->id);
-      const bool bulb_attracted =
+      const bool bulb_equipped =
           mob.mob == Mob::moth && target_profile && target_profile->kind == EntityKind::player &&
-          world.player_attracts_with_bulb(target_profile->owner_life, body->position, mob.radius);
+          world.player_attracts_with_bulb(target_profile->owner_life, body->position,
+                                          std::numeric_limits<double>::infinity());
+      const bool lured = targeting_honey || bulb_equipped;
       const bool wounded =
-          !bulb_attracted &&
+          !lured &&
           (mob.mob == Mob::moth ? brain.fled : fraction < behavior.mechanic("fleeBelow", 0.5));
+      auto heading = wounded ? direction * -1 : direction;
+      if (mob.mob == Mob::moth) {
+        brain.phase += behavior.mechanic("sineFrequency", 3.2) * mob_dt;
+        heading = core::rotate(heading,
+                               behavior.mechanic("sineAmplitude", 0.85) * std::sin(brain.phase));
+      }
+      move(heading, 1.0);
       if (wounded) {
-        auto heading = direction * -1;
-        if (mob.mob == Mob::moth) {
-          brain.phase += behavior.mechanic("sineFrequency", 3.2) * mob_dt;
-          heading = core::rotate(heading,
-                                 behavior.mechanic("sineAmplitude", 0.85) * std::sin(brain.phase));
-        }
-        move(heading, 1.0);
         brain.fled = true;
-      } else {
-        move(direction, 1.0);
       }
       break;
     }

@@ -154,6 +154,7 @@ export async function startWorldHost({
         '/world/accounts/guild-ui',
         '/world/accounts/preferences',
         '/world/accounts/talent-presets',
+        '/world/accounts/loadouts',
       ].includes(route);
     const adminWrite =
       !staticOnly &&
@@ -243,8 +244,9 @@ export async function startWorldHost({
       }
       const isHtml = resource.contentType.startsWith('text/html');
       const isRevalidatedAsset =
-        route === '/client.wasm' ||
-        /\.(?:js|mjs|css|svg|json|woff2?|png)$/i.test(route);
+        route !== '/local.js' &&
+        (route === '/client.wasm' ||
+          /\.(?:js|mjs|css|svg|json|woff2?|png)$/i.test(route));
       let body;
       let etag;
       if (route === '/client.wasm' && resource.sha256) {

@@ -363,11 +363,11 @@ AdminResult Guests::admin_ban_user(const std::string& actor, const std::string& 
   const std::string action = duration_seconds && *duration_seconds == 0 ? "unban" : "ban";
   std::string summary;
   if (!duration_seconds) {
-    summary = "永久封禁玩家";
+    summary = "Permanently banned player";
   } else if (*duration_seconds == 0) {
-    summary = "解除玩家封禁";
+    summary = "Unbanned player";
   } else {
-    summary = "限时封禁 " + std::to_string(*duration_seconds) + " 秒";
+    summary = "Temporarily banned player for " + std::to_string(*duration_seconds) + "s";
   }
   const std::string payload = "{\"kind\":\"ban_restore\",\"account\":" + core::quote_json(account) +
                               ",\"prevBanUntil\":" + std::to_string(prev_until) + "}";
@@ -420,8 +420,8 @@ AdminResult Guests::admin_release_hel(const std::string& actor, const std::strin
       account);
   const std::string summary =
       move_to_garden
-          ? (active_confinement ? "解除地狱禁足并送回花园" : "将玩家从地狱送回花园")
-          : "解除地狱禁足";
+          ? (active_confinement ? "Released from Hel confinement and sent to Garden" : "Sent player from Hel to Garden")
+          : "Released from Hel confinement";
   const std::string payload =
       active_confinement
           ? ("{\"kind\":\"hel_restore\",\"account\":" + core::quote_json(account) +
@@ -451,7 +451,7 @@ AdminResult Guests::admin_set_admin(const std::string& actor, const std::string&
   const auto target_name = column_text(find.value, 1);
   if (prev_is_admin == is_admin) return {false, "empty-update"};
   run(db_, "UPDATE guests SET is_admin=?2 WHERE token=?1", account, is_admin ? 1 : 0);
-  const std::string summary = is_admin ? "授予管理员权限" : "撤销管理员权限";
+  const std::string summary = is_admin ? "Granted administrator privileges" : "Revoked administrator privileges";
   const std::string payload = "{\"kind\":\"admin_role_restore\",\"account\":" +
                               core::quote_json(account) + ",\"prevIsAdmin\":" +
                               (prev_is_admin ? "true" : "false") + "}";
@@ -484,7 +484,7 @@ AdminResult Guests::admin_reset_talents(const std::string& actor, const std::str
       "ELSE version END WHERE account=?1",
       account);
   const std::string summary =
-      "重置玩家天赋（共清除 " + std::to_string(before_talents.size()) + " 项已点天赋）";
+      "Reset player talents (cleared " + std::to_string(before_talents.size()) + " spent talent(s))";
   const std::string payload = encode_user_restore_payload(
       account, false, exp, false, stars, {}, true, before_talents);
   const auto audit_id = insert_audit_row(db_, actor, "reset_talents", summary,
@@ -566,7 +566,7 @@ AdminResult Guests::admin_delete_user(const std::string& actor, const std::strin
   run(db_, "DELETE FROM account_bans WHERE account=?1", account);
   run(db_, "DELETE FROM profiles WHERE account=?1", account);
   run(db_, "DELETE FROM guests WHERE token=?1", account);
-  const auto audit_id = insert_audit_row(db_, actor, "delete_account", "删除账号（含全部存档数据）",
+  const auto audit_id = insert_audit_row(db_, actor, "delete_account", "Deleted account and all save data",
                                          public_id, target_name, false, "");
   transaction.commit();
   return {true, {}, audit_id};
@@ -786,21 +786,21 @@ AdminResult Guests::admin_update_settings(
       run(db_, "INSERT INTO bug_reward_pool(type,rarity) VALUES(?1,?2)", item.type, item.rarity);
     }
   }
-  std::string summary = "更新全局设置（掉落倍率 ×" + std::to_string(base_drop_multiplier) +
-                        "，游客=" + (allow_guests ? "允许" : "禁止");
-  if (area_per_mob) summary += "，刷怪面积=" + std::to_string(*area_per_mob);
+  std::string summary = "Updated global settings (drop x" + std::to_string(base_drop_multiplier) +
+                        ", guests=" + (allow_guests ? "allowed" : "blocked");
+  if (area_per_mob) summary += ", area/mob=" + std::to_string(*area_per_mob);
   if (shop) {
-    summary += "，商店L/M/U/S=" + std::to_string(shop->rarity_counts[0]) + "/" +
+    summary += ", shop L/M/U/S=" + std::to_string(shop->rarity_counts[0]) + "/" +
                std::to_string(shop->rarity_counts[1]) + "/" +
                std::to_string(shop->rarity_counts[2]) + "/" +
                std::to_string(shop->rarity_counts[3]) +
-               "，刷新间隔=" + std::to_string(shop->refresh_seconds) + "秒";
+               ", refresh=" + std::to_string(shop->refresh_seconds) + "s";
   }
   if (cancel_mark_confinement) {
-    summary += *cancel_mark_confinement ? "，取消Mark禁足" : "，启用Mark禁足";
+    summary += *cancel_mark_confinement ? ", Mark confinement off" : ", Mark confinement on";
   }
   summary += "）";
-  const auto audit_id = insert_audit_row(db_, actor, "settings", summary, "", "全局设置", false, "");
+  const auto audit_id = insert_audit_row(db_, actor, "settings", summary, "", "Global Settings", false, "");
   transaction.commit();
   if (squad_level_limit) {
     squad_level_limit_.store(static_cast<std::uint32_t>(*squad_level_limit),
@@ -844,8 +844,8 @@ AdminResult Guests::admin_update_unique(const std::string& actor, std::int64_t t
   if (sqlite3_changes(db_) != 1) return {false, "version-conflict"};
   const auto audit_id = insert_audit_row(
       db_, actor, "unique_cooldown",
-      "调整 Unique #" + std::to_string(type) + " 剩余冷却为 " +
-          std::to_string(remaining_seconds) + " 秒",
+      "Set Unique #" + std::to_string(type) + " remaining cooldown to " +
+          std::to_string(remaining_seconds) + "s",
       std::to_string(type), "#" + std::to_string(type), false, "");
   transaction.commit();
   return {true, {}, audit_id};
@@ -890,7 +890,7 @@ AdminResult Guests::admin_update_starter(const std::string& actor, std::uint64_t
       "{\"kind\":\"starter_restore\",\"inv\":" + encode_inv_array(prev_starter) + "}";
   const auto audit_id = insert_audit_row(
       db_, actor, "starter_grant",
-      "更新初始花瓣（共 " + std::to_string(active_items) + " 项）", "", "初始花瓣", true, payload);
+      "Updated starter petals (" + std::to_string(active_items) + " entry(ies))", "", "Starter Petals", true, payload);
   transaction.commit();
   return {true, {}, audit_id};
 }
@@ -954,11 +954,11 @@ AdminResult Guests::admin_update_user(const std::string& actor, const std::strin
            "stars=CASE WHEN ?3<0 THEN stars ELSE ?3 END WHERE account=?1", account,
       exp_changed ? core::level_experience_thresholds.at(*level - 1) : previous_exp,
       stars ? static_cast<std::int64_t>(*stars) : -1);
-  std::string summary = "修改存档";
+  std::string summary = "Edited profile";
   std::vector<std::string> parts;
-  if (!prev_inv.empty()) parts.push_back("花瓣 " + std::to_string(prev_inv.size()) + " 项");
+  if (!prev_inv.empty()) parts.push_back(std::to_string(prev_inv.size()) + " petal(s)");
   if (exp_changed) {
-    parts.push_back("等级 " + std::to_string(previous_level) + "→" + std::to_string(*level));
+    parts.push_back("Level " + std::to_string(previous_level) + " -> " + std::to_string(*level));
   }
   if (stars_changed) {
     parts.push_back("Stars " + std::to_string(previous_stars) + "→" + std::to_string(*stars));
@@ -1072,15 +1072,15 @@ AdminResult Guests::admin_merge_user(const std::string& actor, const std::string
   if (stars_delta && inv_deltas.empty() && !exp_changed) {
     const std::int64_t applied =
         static_cast<std::int64_t>(*target_stars) - static_cast<std::int64_t>(previous_stars);
-    summary = std::string(applied >= 0 ? "发放 Stars：+" : "扣除 Stars：") +
+    summary = std::string(applied >= 0 ? "Granted Stars: +" : "Deducted Stars: ") +
               std::to_string(applied) + "（" + std::to_string(previous_stars) + "→" +
               std::to_string(*target_stars) + "）";
   } else {
-    summary = "实时合并存档";
+    summary = "Live-merged profile";
     std::vector<std::string> parts;
-    if (!inv_deltas.empty()) parts.push_back("花瓣 " + std::to_string(inv_deltas.size()) + " 项");
+    if (!inv_deltas.empty()) parts.push_back(std::to_string(inv_deltas.size()) + " petal(s)");
     if (exp_changed) {
-      parts.push_back("等级 " + std::to_string(previous_level) + "→" + std::to_string(*level));
+      parts.push_back("Level " + std::to_string(previous_level) + " -> " + std::to_string(*level));
     }
     if (stars_changed) {
       parts.push_back("Stars " + std::to_string(previous_stars) + "→" +
@@ -1222,13 +1222,13 @@ BulkGrantResult Guests::admin_bulk_grant_user(const std::string& actor, const st
       level_changed ? core::level_experience_thresholds.at(*level - 1) : previous_exp,
       stars ? static_cast<std::int64_t>(*stars) : -1);
   const bool clearing = mode == BulkGrantMode::set && !items.empty() && items.front().count == 0;
-  std::string summary = clearing ? "单人批量清空"
-                        : mode == BulkGrantMode::min ? "单人批量补足"
-                        : mode == BulkGrantMode::set ? "单人批量设为"
-                                                     : "单人批量累加";
-  summary += "：更新 " + std::to_string(updated) + " 项花瓣";
+  std::string summary = clearing ? "Bulk clear"
+                        : mode == BulkGrantMode::min ? "Bulk top-up"
+                        : mode == BulkGrantMode::set ? "Bulk set"
+                                                     : "Bulk add";
+  summary += ": updated " + std::to_string(updated) + " petal(s)";
   if (level_changed) {
-    summary += "，等级 " + std::to_string(previous_level) + "→" + std::to_string(*level);
+    summary += ", Level " + std::to_string(previous_level) + " -> " + std::to_string(*level);
   }
   if (stars_changed) {
     summary += "，Stars " + std::to_string(previous_stars) + "→" + std::to_string(*stars);
@@ -1432,7 +1432,7 @@ BroadcastGrantResult Guests::admin_broadcast_grant(
   payload += "]}";
 
   std::string full_summary =
-      summary + "（影响 " + std::to_string(result.affected_accounts) + " 人";
+      summary + " (" + std::to_string(result.affected_accounts) + " affected";
   if (random_count && !result.recipients.empty()) {
     full_summary += "：";
     const std::size_t preview_limit = std::min<std::size_t>(result.recipients.size(), 5);
@@ -1443,7 +1443,7 @@ BroadcastGrantResult Guests::admin_broadcast_grant(
                                        : rec.name;
     }
     if (result.affected_accounts > preview_limit) {
-      full_summary += " 等";
+      full_summary += " etc.";
     }
   }
   full_summary += "）";

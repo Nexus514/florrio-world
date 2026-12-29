@@ -175,9 +175,26 @@ core::EntityId WorldInstance::materialize_petal(PetalSlot& slot) {
   return entity;
 }
 
+namespace {
+const PetalRarityRules& fallback_petal_rarity(const PetalDefinition& definition, Rarity rarity) {
+  if (definition.rarities[rarity]) return *definition.rarities[rarity];
+  const auto target = client_rarity(rarity);
+  for (std::uint32_t step = target; step > 0; --step) {
+    const auto candidate = rarity_from_client(step - 1);
+    if (candidate && definition.rarities[*candidate]) return *definition.rarities[*candidate];
+  }
+  for (std::uint32_t step = target + 1; step < rarity_count; ++step) {
+    const auto candidate = rarity_from_client(step);
+    if (candidate && definition.rarities[*candidate]) return *definition.rarities[*candidate];
+  }
+  static const PetalRarityRules empty{};
+  return empty;
+}
+}  // namespace
+
 void WorldInstance::configure_petal(PetalSlot& slot, Petal kind, Rarity rarity) {
   const auto& definition = petal_definition(kind);
-  const auto& rules = *definition.rarities[rarity];
+  const auto& rules = fallback_petal_rarity(definition, rarity);
   slot.kind = kind;
   slot.rarity = rarity;
   slot.name = definition.name;
@@ -492,11 +509,6 @@ core::EntityId WorldInstance::spawn_petal(core::LifeId owner_life, Petal kind, c
 core::EntityId WorldInstance::spawn_petal_from_catalog(core::LifeId owner_life, Petal kind,
                                                        Rarity rarity, core::Vec2 position,
                                                        double orbit_radius, double orbit_phase) {
-  const auto& definition = petal_definition(kind);
-  if (!definition.rarities[rarity]) {
-    throw std::invalid_argument("Petal rarity is not present in the catalog: " +
-                                std::string(petal_sid(kind)));
-  }
   const auto* player = players_.find_life(owner_life);
   if (!player || player->phase != sim::PlayerPhase::alive || !position.finite() ||
       orbit_radius < 0 || !std::isfinite(orbit_radius) || !std::isfinite(orbit_phase)) {

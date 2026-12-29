@@ -22,12 +22,12 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
 
   function updateSubmit() {
     $('spawn-submit').disabled = sending || busy || undoing || !map || !inside(point) || !item;
-    $('spawn-submit').textContent = sending ? '正在生成…' : '刷怪';
+    $('spawn-submit').textContent = sending ? 'Spawning…' : 'Spawn';
     const undoBtn = $('spawn-undo');
     if (undoBtn) {
       undoBtn.hidden = !lastSpawnAuditId;
       undoBtn.disabled = sending || busy || undoing;
-      undoBtn.textContent = undoing ? '正在撤销…' : '撤销上次刷怪';
+      undoBtn.textContent = undoing ? 'Undoing…' : 'Undo Last Spawn';
     }
   }
   function selectPoint(position, syncInputs = true) {
@@ -38,7 +38,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
     }
     $('map-position').textContent = position
       ? `X ${position.x.toFixed(1)}  Y ${position.y.toFixed(1)}`
-      : '尚未选择坐标';
+      : 'No coordinates selected';
     updateSubmit();
     redraw();
   }
@@ -50,7 +50,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
     if (!players.length) {
       const empty = document.createElement('p');
       empty.className = 'muted';
-      empty.textContent = '当前地图暂无在线玩家';
+      empty.textContent = 'No online players on this map';
       container.replaceChildren(empty);
       return;
     }
@@ -64,12 +64,12 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
         const dot = document.createElement('i');
         dot.className = 'dot';
         if (!player.alive) dot.style.background = '#9aa7a0';
-        main.append(dot, `${player.name || '未命名'} (Lv.${player.level})`);
+        main.append(dot, `${player.name || 'Unnamed'} (Lv.${player.level})`);
         const coords = document.createElement('span');
         coords.className = 'spawn-player-coords';
         coords.textContent = `${Math.round(player.x)}, ${Math.round(player.y)}`;
         btn.append(main, coords);
-        btn.title = `定位到 ${player.name || player.id} 并填入坐标`;
+        btn.title = `Center on ${player.name || player.id} and fill coordinates`;
         btn.addEventListener('click', () => {
           const target = { x: player.x, y: player.y };
           selectPoint(target);
@@ -199,7 +199,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
     selectPoint(null);
     $('spawn-fields').disabled = true;
     $('map-empty').hidden = false;
-    $('map-empty').textContent = '正在加载地图…';
+    $('map-empty').textContent = 'Loading map…';
     $('spawn-map-name').textContent = '';
     $('map-dimensions').textContent = '';
     message('');
@@ -226,7 +226,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
       viewport.show(map, terrain);
     } catch (error) {
       if (current === request) {
-        $('map-empty').textContent = '地图加载失败';
+        $('map-empty').textContent = 'Failed to load map';
         message(error.message, true);
       }
     } finally {
@@ -261,12 +261,12 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
       }
       if (data.maps.length) await loadMap();
       else {
-        $('map-empty').textContent = '暂无可用地图';
+        $('map-empty').textContent = 'No maps available';
         $('spawn-fields').disabled = true;
       }
     } catch (error) {
       message(error.message, true);
-      $('map-empty').textContent = '地图加载失败';
+      $('map-empty').textContent = 'Failed to load map';
     } finally {
       busy = false;
       updateSubmit();
@@ -300,7 +300,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
       lastSpawn = result.positions;
       lastSpawnAuditId = Number(result.auditId) || 0;
       recordRecent(item);
-      const summary = `已在 ${mapName(selected.id)} 生成 ${result.spawned} / ${result.requested} 个怪物。`;
+      const summary = `Spawned ${result.spawned} / ${result.requested} mob(s) in ${mapName(selected.id)}.`;
       message(summary);
       toast?.(summary);
       onAuditChanged?.();
@@ -316,7 +316,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
   });
   $('spawn-undo')?.addEventListener('click', async () => {
     if (!lastSpawnAuditId || undoing || sending || busy) return;
-    if (!window.confirm('确定撤销上次刷怪并清除该批次仍然存活的怪物吗？')) return;
+    if (!window.confirm('Undo the last spawn and remove any mobs from that batch that are still alive?')) return;
     undoing = true;
     updateSubmit();
     message('');
@@ -324,7 +324,7 @@ export function createSpawnEditor({ api, message, toast, getMobs, choose, onAudi
       const result = await api(`audit/${lastSpawnAuditId}/undo`, { method: 'POST', body: '{}' });
       lastSpawn = [];
       lastSpawnAuditId = 0;
-      const summary = `已撤销上次刷怪，共清除 ${result.despawned} 只存活怪物。`;
+      const summary = `Undid last spawn and removed ${result.despawned} living mob(s).`;
       message(summary);
       toast?.(summary);
       onAuditChanged?.();

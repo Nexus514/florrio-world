@@ -25,6 +25,7 @@ struct WorldInstance::MobTargets {
   std::vector<PlayerTarget> player_targets;
   double indexed_visibility{};
   struct LodView {
+    core::Aabb exact_view;
     core::Aabb full_rate;
     core::Aabb half_rate;
   };

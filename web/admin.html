@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <title>florr.io · 管理控制台</title>
+    <title>florr.io · Admin Console</title>
     <link rel="icon" href="/favicon-32x32.png" />
     <link rel="stylesheet" href="/admin.css" />
     <link rel="stylesheet" href="/game-icons.css" />
@@ -17,23 +17,23 @@
           <img src="/favicon-32x32.png" width="30" height="30" alt="" />
           <span>florr.io</span>
         </a>
-        <span class="header-label">管理控制台</span>
-        <nav class="header-links" aria-label="快捷入口">
-          <a href="/unique">Unique 冷却</a>
-          <a href="/mobs">怪物地图</a>
-          <a href="/report-bug">Bug 报告</a>
+        <span class="header-label">Admin Console</span>
+        <nav class="header-links" aria-label="Quick links">
+          <a href="/unique">Unique Cooldowns</a>
+          <a href="/mobs">Mob Map</a>
+          <a href="/report-bug">Bug Reports</a>
         </nav>
         <div class="header-actions">
           <button
             id="theme-toggle"
             class="icon subtle"
             type="button"
-            aria-label="切换浅色或深色主题"
-            title="切换浅色 / 深色主题"
+            aria-label="Toggle light or dark theme"
+            title="Toggle light / dark theme"
           >
             &#9789;
           </button>
-          <a class="game-link" href="/">返回游戏 &#8599;</a>
+          <a class="game-link" href="/">Back to Game &#8599;</a>
         </div>
       </div>
     </header>
@@ -41,11 +41,11 @@
     <main>
       <section id="access" class="access-card" aria-live="polite">
         <p class="eyebrow">WORLD / ADMIN ACCESS</p>
-        <h1 id="access-title">验证管理员身份</h1>
-        <p id="access-message">正在连接服务器…</p>
+        <h1 id="access-title">Verifying Admin Access</h1>
+        <p id="access-message">Connecting to server…</p>
         <div class="access-actions">
-          <a id="login-link" class="button-link primary" href="/register" hidden>前往账号页</a>
-          <button id="retry-access" class="primary" type="button" hidden>重试</button>
+          <a id="login-link" class="button-link primary" href="/register" hidden>Go to Account Page</a>
+          <button id="retry-access" class="primary" type="button" hidden>Retry</button>
         </div>
       </section>
 
@@ -53,7 +53,7 @@
         <div class="heading">
           <div>
             <p class="eyebrow">WORLD / OPERATIONS CONSOLE</p>
-            <h1>世界管理</h1>
+            <h1>World Admin</h1>
           </div>
           <div class="sync">
             <span id="sync-time"></span>
@@ -61,25 +61,25 @@
               id="refresh"
               class="icon"
               type="button"
-              aria-label="刷新用户列表"
-              title="刷新用户列表"
+              aria-label="Refresh user list"
+              title="Refresh user list"
             >
               &#8635;
             </button>
           </div>
         </div>
 
-        <nav class="tabs" aria-label="管理视图">
+        <nav class="tabs" aria-label="Admin views">
           <button id="users-tab" type="button" aria-pressed="true">
-            用户 <span id="tab-online-badge" class="tab-badge" hidden>0</span>
+            Users <span id="tab-online-badge" class="tab-badge" hidden>0</span>
           </button>
-          <button id="broadcast-tab" type="button" aria-pressed="false">全服发放</button>
-          <button id="spawn-tab" type="button" aria-pressed="false">刷怪</button>
-          <button id="notices-tab" type="button" aria-pressed="false">系统通知</button>
-          <button id="settings-tab" type="button" aria-pressed="false">全局设置</button>
-          <button id="ops-tab" type="button" aria-pressed="false">运维控制</button>
-          <button id="audit-tab" type="button" aria-pressed="false">操作记录</button>
-          <button id="performance-tab" type="button" aria-pressed="false">性能</button>
+          <button id="broadcast-tab" type="button" aria-pressed="false">Broadcast Grant</button>
+          <button id="spawn-tab" type="button" aria-pressed="false">Spawn Mobs</button>
+          <button id="notices-tab" type="button" aria-pressed="false">System Notice</button>
+          <button id="settings-tab" type="button" aria-pressed="false">Global Settings</button>
+          <button id="ops-tab" type="button" aria-pressed="false">Server Ops</button>
+          <button id="audit-tab" type="button" aria-pressed="false">Audit Log</button>
+          <button id="performance-tab" type="button" aria-pressed="false">Performance</button>
         </nav>
 
         <p id="global-status" class="message" role="status" hidden></p>
@@ -88,76 +88,76 @@
         <section id="users-view">
           <div class="summary summary-cards">
             <button type="button" class="stat-card" data-quick-filter="all" aria-pressed="true">
-              <span class="stat-label">全部用户</span>
+              <span class="stat-label">All Users</span>
               <strong id="total-count">0</strong>
             </button>
             <button type="button" class="stat-card stat-online" data-quick-filter="online" aria-pressed="false">
-              <span class="stat-label"><i class="dot"></i>在线</span>
+              <span class="stat-label"><i class="dot"></i>Online</span>
               <strong id="online-count">0</strong>
             </button>
             <button type="button" class="stat-card stat-banned" data-quick-filter="banned" aria-pressed="false">
-              <span class="stat-label">已封禁</span>
+              <span class="stat-label">Banned</span>
               <strong id="banned-count">0</strong>
             </button>
             <button type="button" class="stat-card stat-admin" data-quick-filter="admin" aria-pressed="false">
-              <span class="stat-label">管理员</span>
+              <span class="stat-label">Admins</span>
               <strong id="admin-count">0</strong>
             </button>
           </div>
 
           <div id="users-workspace" class="workspace">
-            <section id="users-roster" class="roster" aria-label="用户列表">
+            <section id="users-roster" class="roster" aria-label="User list">
               <div class="filters">
                 <input
                   id="search"
                   type="search"
-                  placeholder="搜索昵称、ID、公会或地图"
-                  aria-label="搜索用户"
+                  placeholder="Search name, ID, guild, or map"
+                  aria-label="Search users"
                 />
-                <label class="checkbox"><input id="online-only" type="checkbox" />仅在线</label>
-                <select id="users-role-filter" aria-label="用户筛选">
-                  <option value="all">全部状态</option>
-                  <option value="banned">仅已封禁</option>
-                  <option id="users-filter-hel" value="hel">仅地狱禁足</option>
-                  <option value="admin">仅管理员</option>
+                <label class="checkbox"><input id="online-only" type="checkbox" />Online only</label>
+                <select id="users-role-filter" aria-label="Filter users">
+                  <option value="all">All statuses</option>
+                  <option value="banned">Banned only</option>
+                  <option id="users-filter-hel" value="hel">Hel-confined only</option>
+                  <option value="admin">Admins only</option>
                 </select>
-                <select id="users-sort" aria-label="用户排序">
-                  <option value="default">在线优先</option>
-                  <option value="level-desc">等级从高到低</option>
-                  <option value="level-asc">等级从低到高</option>
-                  <option value="newest">最新注册</option>
+                <select id="users-sort" aria-label="Sort users">
+                  <option value="default">Online first</option>
+                  <option value="level-desc">Level high to low</option>
+                  <option value="level-asc">Level low to high</option>
+                  <option value="newest">Newest</option>
                 </select>
               </div>
               <div class="table-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>用户</th>
-                      <th>状态</th>
-                      <th>地图</th>
-                      <th>公会</th>
-                      <th class="number">等级</th>
-                      <th><span class="sr-only">操作</span></th>
+                      <th>User</th>
+                      <th>Status</th>
+                      <th>Map</th>
+                      <th>Guild</th>
+                      <th class="number">Level</th>
+                      <th><span class="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody id="users"></tbody>
                 </table>
-                <p id="empty-users" class="empty" hidden>没有符合条件的用户</p>
+                <p id="empty-users" class="empty" hidden>No matching users</p>
               </div>
               <div class="roster-footer">
                 <p id="result-count" class="result-count"></p>
                 <label class="page-size" for="users-page-size">
-                  每页
-                  <select id="users-page-size" aria-label="每页用户数">
+                  Per page
+                  <select id="users-page-size" aria-label="Users per page">
                     <option value="10">10</option>
                     <option value="20">20</option>
                     <option value="50">50</option>
                   </select>
                 </label>
-                <nav class="users-pagination" aria-label="用户分页">
+                <nav class="users-pagination" aria-label="User pagination">
                   <span id="users-page-info" role="status" aria-live="polite"></span>
-                  <button id="users-previous-page" class="icon" type="button" aria-label="上一页用户" title="上一页" disabled>&#8592;</button>
-                  <button id="users-next-page" class="icon" type="button" aria-label="下一页用户" title="下一页" disabled>&#8594;</button>
+                  <button id="users-previous-page" class="icon" type="button" aria-label="Previous page" title="Previous page" disabled>&#8592;</button>
+                  <button id="users-next-page" class="icon" type="button" aria-label="Next page" title="Next page" disabled>&#8594;</button>
                 </nav>
               </div>
             </section>
@@ -166,20 +166,20 @@
               id="users-divider"
               role="separator"
               tabindex="0"
-              aria-label="调整用户列表与存档宽度"
+              aria-label="Resize user list and editor"
               aria-orientation="vertical"
               aria-controls="users-roster user-editor"
               aria-valuemin="0"
               aria-valuemax="100"
               aria-valuenow="50"
-              title="拖动调整宽度，双击重置"
+              title="Drag to resize, double-click to reset"
             ></div>
 
-            <aside id="user-editor" aria-label="用户存档">
+            <aside id="user-editor" aria-label="User profile">
               <div id="editor-placeholder" class="empty editor-placeholder">
                 <div class="placeholder-glyph" aria-hidden="true">&#10047;</div>
-                <h2>用户存档</h2>
-                <p>从左侧列表点击任意玩家，即可编辑等级、Stars、花瓣背包或管理封禁。</p>
+                <h2>User Profile</h2>
+                <p>Select a player on the left to edit their level, Stars, petal inventory, or bans.</p>
               </div>
               <div id="editor-content" hidden>
                 <div class="editor-header">
@@ -192,51 +192,52 @@
                       id="close-editor"
                       class="icon subtle"
                       type="button"
-                      aria-label="关闭用户存档"
-                      title="关闭用户存档"
+                      aria-label="Close user profile"
+                      title="Close user profile"
                     >
                       &#215;
                     </button>
                   </div>
                   <div class="id-row">
                     <p id="editor-id" class="mono"></p>
-                    <button id="copy-editor-id" class="chip-btn" type="button" title="复制账号 ID">复制 ID</button>
+                    <button id="copy-editor-id" class="chip-btn" type="button" title="Copy public account ID">Copy ID</button>
+                    <button id="copy-editor-token" class="chip-btn" type="button" title="Copy login token (keep private!)">Copy Token</button>
                   </div>
                   <p id="editor-meta" class="muted"></p>
                 </div>
 
                 <section id="hel-panel" class="hel-panel editor-card" hidden>
                   <div class="section-heading">
-                    <h3>地狱禁足</h3>
+                    <h3>Hel Confinement</h3>
                     <p id="hel-current" class="hel-status-pill" role="status"></p>
                   </div>
                   <p id="hel-hint" class="muted hel-hint"></p>
                   <div class="save-row compact-save">
-                    <button id="release-hel-only" type="button">仅解除禁足</button>
-                    <button id="release-hel-garden" class="primary" type="button">解除禁足并送回花园</button>
+                    <button id="release-hel-only" type="button">Release Only</button>
+                    <button id="release-hel-garden" class="primary" type="button">Release & Send to Garden</button>
                   </div>
                   <p id="hel-status" class="message" role="status" hidden></p>
                 </section>
 
                 <section id="user-ops-panel" class="editor-card user-ops-panel">
                   <div class="section-heading">
-                    <h3>快捷操作</h3>
+                    <h3>Quick Actions</h3>
                     <span id="user-ops-hint" class="muted"></span>
                   </div>
                   <div class="user-ops-row">
-                    <button id="user-op-heal" type="button" title="恢复满血或原地复活">满血 / 复活</button>
-                    <button id="user-op-kill" class="danger" type="button" title="击杀在线玩家花朵">强制击杀</button>
-                    <button id="user-op-kick" class="danger" type="button" title="断开在线连接（不封禁）">踢出在线</button>
+                    <button id="user-op-heal" type="button" title="Restore full HP or revive in place">Heal / Revive</button>
+                    <button id="user-op-kill" class="danger" type="button" title="Kill online player">Kill</button>
+                    <button id="user-op-kick" class="danger" type="button" title="Disconnect online player (no ban)">Kick</button>
                   </div>
                   <div class="user-ops-row user-ops-tp-row">
-                    <select id="user-op-map" aria-label="传送目标地图"></select>
-                    <button id="user-op-teleport" type="button">传送到地图</button>
+                    <select id="user-op-map" aria-label="Teleport destination map"></select>
+                    <button id="user-op-teleport" type="button">Teleport</button>
                   </div>
                   <div class="user-ops-row">
-                    <button id="user-op-reset-talents" type="button">重置天赋</button>
-                    <button id="user-op-toggle-admin" type="button">设为管理员</button>
+                    <button id="user-op-reset-talents" type="button">Reset Talents</button>
+                    <button id="user-op-toggle-admin" type="button">Make Admin</button>
                     <!-- LOCAL: admin delete account -->
-                    <button id="user-op-delete" class="danger" type="button" title="永久删除账号及全部存档数据">删除账号</button>
+                    <button id="user-op-delete" class="danger" type="button" title="Permanently delete account and all save data">Delete Account</button>
                   </div>
                   <p id="user-ops-status" class="message" role="status" hidden></p>
                 </section>
@@ -244,33 +245,33 @@
                 <form id="ban-form" class="ban-panel editor-card">
                   <fieldset id="ban-fields">
                     <div class="section-heading">
-                      <h3>账号封禁</h3>
+                      <h3>Account Ban</h3>
                       <p id="ban-current" class="ban-status-pill" role="status"></p>
                     </div>
                     <div class="ban-controls">
-                      <label for="ban-mode">封禁方式</label>
+                      <label for="ban-mode">Mode</label>
                       <select id="ban-mode">
-                        <option value="timed">限时</option>
-                        <option value="permanent">永久</option>
+                        <option value="timed">Timed</option>
+                        <option value="permanent">Permanent</option>
                       </select>
-                      <label for="ban-duration">时长</label>
+                      <label for="ban-duration">Duration</label>
                       <input id="ban-duration" type="number" min="1" max="4294967295" step="1" value="1" required />
-                      <select id="ban-unit" aria-label="封禁时长单位">
-                        <option value="3600">小时</option>
-                        <option value="86400">天</option>
-                        <option value="60">分钟</option>
-                        <option value="1">秒</option>
+                      <select id="ban-unit" aria-label="Ban duration unit">
+                        <option value="3600">Hours</option>
+                        <option value="86400">Days</option>
+                        <option value="60">Minutes</option>
+                        <option value="1">Seconds</option>
                       </select>
                     </div>
-                    <div class="quick-chips ban-presets" aria-label="快捷封禁时长">
-                      <button type="button" class="chip-btn" data-ban-preset="timed:1:3600">1小时</button>
-                      <button type="button" class="chip-btn" data-ban-preset="timed:1:86400">1天</button>
-                      <button type="button" class="chip-btn" data-ban-preset="timed:7:86400">7天</button>
-                      <button type="button" class="chip-btn" data-ban-preset="permanent">永久</button>
+                    <div class="quick-chips ban-presets" aria-label="Quick ban durations">
+                      <button type="button" class="chip-btn" data-ban-preset="timed:1:3600">1h</button>
+                      <button type="button" class="chip-btn" data-ban-preset="timed:1:86400">1d</button>
+                      <button type="button" class="chip-btn" data-ban-preset="timed:7:86400">7d</button>
+                      <button type="button" class="chip-btn" data-ban-preset="permanent">Permanent</button>
                     </div>
                     <div class="save-row compact-save">
-                      <button id="unban-user" type="button" hidden>解除封禁</button>
-                      <button id="ban-user" class="danger" type="submit">封禁用户</button>
+                      <button id="unban-user" type="button" hidden>Unban</button>
+                      <button id="ban-user" class="danger" type="submit">Ban User</button>
                     </div>
                   </fieldset>
                   <p id="ban-status" class="message" role="status" hidden></p>
@@ -280,23 +281,23 @@
                   <fieldset id="user-fields">
                     <div class="editor-card profile-grid">
                       <div class="level-row">
-                        <label for="level">等级</label>
+                        <label for="level">Level</label>
                         <input id="level" type="number" min="1" max="200" step="1" required />
-                        <button id="set-max-level" class="chip-btn" type="button" title="设为最高等级">满级</button>
+                        <button id="set-max-level" class="chip-btn" type="button" title="Set to max level">Max</button>
                         <span id="experience" class="muted"></span>
                       </div>
                       <div class="level-row">
                         <label for="stars">Stars</label>
                         <input id="stars" type="number" min="0" max="4294967295" step="1" required />
-                        <button id="add-stars-10k" class="chip-btn" type="button" title="草稿增加 10,000 Stars">+1万</button>
+                        <button id="add-stars-10k" class="chip-btn" type="button" title="Add 10,000 Stars to draft">+10k</button>
                       </div>
                       <div class="quick-star-grant">
-                        <span class="muted">一键加发 Stars（立即生效）：</span>
+                        <span class="muted">Quick-grant Stars (immediate):</span>
                         <div class="quick-chips">
                           <button type="button" class="chip-btn" data-quick-grant-stars="1000">+1,000</button>
-                          <button type="button" class="chip-btn" data-quick-grant-stars="10000">+1万</button>
-                          <button type="button" class="chip-btn" data-quick-grant-stars="100000">+10万</button>
-                          <button type="button" class="chip-btn" data-quick-grant-stars="1000000">+100万</button>
+                          <button type="button" class="chip-btn" data-quick-grant-stars="10000">+10,000</button>
+                          <button type="button" class="chip-btn" data-quick-grant-stars="100000">+100,000</button>
+                          <button type="button" class="chip-btn" data-quick-grant-stars="1000000">+1,000,000</button>
                         </div>
                         <div class="quick-star-custom">
                           <input
@@ -305,43 +306,43 @@
                             min="1"
                             max="4294967295"
                             step="1"
-                            placeholder="自定义 Stars"
-                            aria-label="自定义一键发放 Stars 数量"
+                            placeholder="Custom Stars"
+                            aria-label="Custom quick-grant Stars amount"
                           />
-                          <button id="quick-grant-stars-btn" class="accent" type="button">立即发放</button>
+                          <button id="quick-grant-stars-btn" class="accent" type="button">Grant Now</button>
                         </div>
                       </div>
                     </div>
 
                     <div id="user-forged-uniques-panel" class="editor-card forged-panel" hidden>
                       <div class="section-heading">
-                        <h3>全服唯一锻造归属 <span class="muted">可被他人夺走</span></h3>
-                        <a class="inline-link" href="/unique">管理冷却 &#8599;</a>
+                        <h3>Global Forged Uniques <span class="muted">Can be stolen by others</span></h3>
+                        <a class="inline-link" href="/unique">Manage Cooldowns &#8599;</a>
                       </div>
                       <div id="user-forged-uniques" class="forged-list"></div>
                     </div>
 
                     <div class="editor-card inventory-card">
                       <div class="section-heading inventory-heading">
-                        <h3>Inventory <span class="muted">含装备 · 后台发放的 Unique 为永久副本</span></h3>
+                        <h3>Inventory <span class="muted">Includes equipped · Admin-granted Uniques are permanent copies</span></h3>
                         <div class="inventory-actions">
-                          <button id="toggle-user-inventory" type="button" aria-expanded="false" aria-controls="user-inventory-body">展开花瓣</button>
-                          <button id="open-bulk-grant" class="accent" type="button">&#9889; 批量发放</button>
-                          <button id="add-user-item" type="button">+ 添加花瓣</button>
+                          <button id="toggle-user-inventory" type="button" aria-expanded="false" aria-controls="user-inventory-body">Show Petals</button>
+                          <button id="open-bulk-grant" class="accent" type="button">&#9889; Bulk Grant</button>
+                          <button id="add-user-item" type="button">+ Add Petal</button>
                         </div>
                       </div>
                       <p id="user-inventory-summary" class="muted inventory-summary"></p>
-                      <div id="user-inventory-breakdown" class="rarity-breakdown" aria-label="稀有度分布"></div>
+                      <div id="user-inventory-breakdown" class="rarity-breakdown" aria-label="Rarity breakdown"></div>
                       <div id="user-inventory-body" class="inventory-body" hidden>
                         <div class="inventory-toolbar">
                           <input
                             id="user-inventory-search"
                             type="search"
-                            placeholder="筛选背包花瓣或 #ID"
-                            aria-label="筛选用户背包"
+                            placeholder="Filter petals or #ID"
+                            aria-label="Filter user inventory"
                           />
-                          <select id="user-inventory-rarity" aria-label="按稀有度筛选背包">
-                            <option value="all">全部稀有度</option>
+                          <select id="user-inventory-rarity" aria-label="Filter inventory by rarity">
+                            <option value="all">All rarities</option>
                             <option value="9">Unique</option>
                             <option value="8">Eternal</option>
                             <option value="7">Super</option>
@@ -353,10 +354,10 @@
                             <option value="1">Unusual</option>
                             <option value="0">Common</option>
                           </select>
-                          <select id="user-inventory-sort" aria-label="背包排序">
-                            <option value="default">按 ID</option>
-                            <option value="rarity-desc">按稀有度降序</option>
-                            <option value="count-desc">按数量降序</option>
+                          <select id="user-inventory-sort" aria-label="Sort inventory">
+                            <option value="default">By ID</option>
+                            <option value="rarity-desc">By rarity (desc)</option>
+                            <option value="count-desc">By count (desc)</option>
                           </select>
                         </div>
                         <div id="user-inventory" class="inventory inventory-scroll"></div>
@@ -365,17 +366,17 @@
 
                     <div class="save-row editor-save-row">
                       <span id="user-dirty" class="muted"></span>
-                      <button id="reload-user" type="button">重新载入</button>
+                      <button id="reload-user" type="button">Reload</button>
                       <button
                         id="merge-save-user"
                         class="accent"
                         type="button"
                         hidden
-                        title="忽略玩家打怪或拾取造成的版本变动，按花瓣增减量与当前等级/Stars直接合并生效"
+                        title="Ignore version changes from gameplay and merge petal deltas directly with current level/Stars"
                       >
-                        实时合并保存
+                        Live Merge Save
                       </button>
-                      <button id="save-user" class="primary" type="submit">保存修改</button>
+                      <button id="save-user" class="primary" type="submit">Save Changes</button>
                     </div>
                   </fieldset>
                 </form>
@@ -389,98 +390,98 @@
         <section id="broadcast-view" hidden>
           <div class="section-heading view-heading">
             <div>
-              <h2>全服发放</h2>
-              <p class="muted">向全部注册用户、当前在线玩家或随机抽取的 N 名玩家统一发放指定花瓣与 Stars，支持在操作记录中一键撤回。</p>
+              <h2>Broadcast Grant</h2>
+              <p class="muted">Grant petals and Stars to all registered users, online players, or N random players. Reversible from the Audit Log.</p>
             </div>
           </div>
           <div class="broadcast-layout">
             <form id="broadcast-form" class="card">
               <fieldset id="broadcast-fields">
                 <div class="broadcast-scope-row">
-                  <label for="broadcast-scope">发放范围</label>
+                  <label for="broadcast-scope">Scope</label>
                   <select id="broadcast-scope">
-                    <option value="all">全部注册用户</option>
-                    <option value="online">仅当前在线玩家</option>
-                    <option value="random-all">全服随机抽取 N 名玩家</option>
-                    <option value="random-online">在线随机抽取 N 名玩家</option>
+                    <option value="all">All registered users</option>
+                    <option value="online">Online players only</option>
+                    <option value="random-all">Random N registered users</option>
+                    <option value="random-online">Random N online players</option>
                   </select>
                   <span id="broadcast-scope-hint" class="muted"></span>
                 </div>
 
                 <div id="broadcast-random-row" class="broadcast-random-row" hidden>
-                  <label for="broadcast-random-count">随机抽取人数</label>
+                  <label for="broadcast-random-count">Random count</label>
                   <input id="broadcast-random-count" type="number" min="1" max="100000" step="1" value="1" />
-                  <div class="quick-chips" aria-label="快捷抽取人数">
-                    <button type="button" class="chip-btn" data-broadcast-random="1">1 人</button>
-                    <button type="button" class="chip-btn" data-broadcast-random="3">3 人</button>
-                    <button type="button" class="chip-btn" data-broadcast-random="5">5 人</button>
-                    <button type="button" class="chip-btn" data-broadcast-random="10">10 人</button>
-                    <button type="button" class="chip-btn" data-broadcast-random="20">20 人</button>
+                  <div class="quick-chips" aria-label="Quick random counts">
+                    <button type="button" class="chip-btn" data-broadcast-random="1">1</button>
+                    <button type="button" class="chip-btn" data-broadcast-random="3">3</button>
+                    <button type="button" class="chip-btn" data-broadcast-random="5">5</button>
+                    <button type="button" class="chip-btn" data-broadcast-random="10">10</button>
+                    <button type="button" class="chip-btn" data-broadcast-random="20">20</button>
                   </div>
-                  <label class="checkbox"><input id="broadcast-exclude-banned" type="checkbox" checked />排除已封禁账号</label>
+                  <label class="checkbox"><input id="broadcast-exclude-banned" type="checkbox" checked />Exclude banned accounts</label>
                 </div>
 
                 <div class="broadcast-section">
                   <div class="section-heading inventory-heading">
-                    <h3>发放花瓣 <span class="muted">按指定数量累加到每位玩家库存</span></h3>
+                    <h3>Petals <span class="muted">Added to each player inventory</span></h3>
                     <div class="inventory-actions">
-                      <button id="clear-broadcast-items" class="chip-btn" type="button">清空列表</button>
-                      <button id="add-broadcast-item" class="accent" type="button">+ 选择花瓣</button>
+                      <button id="clear-broadcast-items" class="chip-btn" type="button">Clear List</button>
+                      <button id="add-broadcast-item" class="accent" type="button">+ Pick Petal</button>
                     </div>
                   </div>
                   <p id="broadcast-unique-callout" class="info-callout" hidden>
-                    已包含 <strong>Unique</strong> 花瓣：后台发放的 Unique 会写入每位玩家的独立库存，属于<strong>永久副本</strong>，不会被其他玩家夺走。
+                    Includes <strong>Unique</strong> petal(s): admin-granted Uniques are stored as <strong>permanent copies</strong> in each player inventory and cannot be stolen.
                   </p>
                   <div id="broadcast-inventory" class="inventory"></div>
-                  <p id="broadcast-empty-items" class="muted">尚未选择花瓣，点击右上角「+ 选择花瓣」添加，或只发放 Stars。</p>
+                  <p id="broadcast-empty-items" class="muted">No petals selected. Click "+ Pick Petal" to add some, or grant Stars only.</p>
                 </div>
 
                 <div class="broadcast-section">
                   <div class="level-row">
-                    <label for="broadcast-stars">发放 Stars（可单独发放）</label>
+                    <label for="broadcast-stars">Stars (optional)</label>
                     <input id="broadcast-stars" type="number" min="0" max="4294967295" step="1" value="0" required />
-                    <div class="quick-chips" aria-label="快捷 Stars 数量">
-                      <button type="button" class="chip-btn" data-broadcast-stars="0">清零</button>
+                    <div class="quick-chips" aria-label="Quick Stars amounts">
+                      <button type="button" class="chip-btn" data-broadcast-stars="0">Clear</button>
                       <button type="button" class="chip-btn" data-broadcast-stars="1000">+1,000</button>
-                      <button type="button" class="chip-btn" data-broadcast-stars="10000">+1万</button>
-                      <button type="button" class="chip-btn" data-broadcast-stars="100000">+10万</button>
-                      <button type="button" class="chip-btn" data-broadcast-stars="1000000">+100万</button>
+                      <button type="button" class="chip-btn" data-broadcast-stars="10000">+10,000</button>
+                      <button type="button" class="chip-btn" data-broadcast-stars="100000">+100,000</button>
+                      <button type="button" class="chip-btn" data-broadcast-stars="1000000">+1,000,000</button>
                     </div>
                   </div>
                 </div>
 
                 <div class="broadcast-section">
                   <label class="broadcast-note-label" for="broadcast-note">
-                    发放备注（可选，记入操作记录）
-                    <input id="broadcast-note" type="text" maxlength="120" placeholder="例如：停机维护补偿 / 节日活动奖励" />
+                    Note (optional, saved in Audit Log)
+                    <input id="broadcast-note" type="text" maxlength="120" placeholder="e.g. Maintenance compensation / Event reward" />
                   </label>
                 </div>
 
-                <p id="broadcast-summary" class="bulk-summary">请选择至少一项花瓣或填写 Stars。</p>
+                <p id="broadcast-summary" class="bulk-summary">Select at least one petal or enter Stars.</p>
                 <div class="save-row">
-                  <button id="broadcast-submit" class="primary" type="submit" disabled>执行全服发放</button>
+                  <button id="broadcast-submit" class="primary" type="submit" disabled>Execute Grant</button>
                 </div>
               </fieldset>
             </form>
 
             <aside class="broadcast-side">
               <div class="card">
-                <h3>发放与撤销说明</h3>
+                <h3>Notes</h3>
                 <ul class="info-list">
-                  <li><strong>原子生效</strong>：在单一数据库事务内完成发放，在线玩家会立即收到库存与 Stars 同步。</li>
-                  <li><strong>安全防溢出</strong>：单账号接近数量上限时自动按可用额度封顶，不会因个别账号满仓导致整批失败。</li>
-                  <li><strong>一键撤销</strong>：发放后可立即撤销，也可稍后在「操作记录」页撤回；撤销时按本次实发增量精准扣回（最低扣至 0）并自动整理装备栏。</li>
+                  <li><strong>Atomic</strong>: Applied in a single database transaction; online players sync immediately.</li>
+                  <li><strong>Overflow-safe</strong>: Accounts near the cap are clamped instead of failing the batch.</li>
+                  <li><strong>Reversible</strong>: Undo immediately or later from the Audit Log; removes the exact granted amounts (clamped at 0) and reconciles equipped slots.</li>
                 </ul>
               </div>
               <div id="broadcast-last-card" class="card broadcast-last-card" hidden>
                 <div class="section-heading">
-                  <h3>最近一次发放</h3>
+                  <h3>Last Grant</h3>
                   <span id="broadcast-last-id" class="count-pill"></span>
                 </div>
                 <p id="broadcast-last-text" class="muted"></p>
                 <div id="broadcast-last-recipients" class="winner-chips" hidden></div>
                 <div class="save-row compact-save">
-                  <button id="undo-last-broadcast" class="danger" type="button">撤销本次发放</button>
+                  <button id="undo-last-broadcast" class="danger" type="button">Undo Last Grant</button>
                 </div>
               </div>
             </aside>
@@ -492,33 +493,33 @@
         <section id="notices-view" hidden>
           <div class="section-heading view-heading">
             <div>
-              <h2>全局系统通知</h2>
-              <p class="muted">发送范围：全部在线玩家 · 所有地图</p>
+              <h2>Global System Notice</h2>
+              <p class="muted">Audience: all online players · all maps</p>
             </div>
           </div>
           <div class="notices-layout">
             <form id="notice-form" class="card">
               <fieldset id="notice-fields">
-                <div class="quick-chips notice-templates" aria-label="常用通知模板">
-                  <span class="muted">快捷模板：</span>
-                  <button type="button" class="chip-btn" data-notice-tpl="服务器将于 5 分钟后进行例行维护更新，请各位玩家提前做好准备。|#ffd278">维护预告</button>
-                  <button type="button" class="chip-btn" data-notice-tpl="全服限时活动已开启！祝各位游戏愉快！|#4dff9e">活动通知</button>
-                  <button type="button" class="chip-btn" data-notice-tpl="【紧急公告】请文明游戏，禁止利用漏洞或外挂。|#ff5c5c">紧急警告</button>
+                <div class="quick-chips notice-templates" aria-label="Notice templates">
+                  <span class="muted">Templates:</span>
+                  <button type="button" class="chip-btn" data-notice-tpl="Server maintenance begins in 5 minutes. Please prepare accordingly.|#ffd278">Maintenance</button>
+                  <button type="button" class="chip-btn" data-notice-tpl="A limited-time server event has started! Have fun!|#4dff9e">Event</button>
+                  <button type="button" class="chip-btn" data-notice-tpl="[ALERT] Please play fair. Exploits and cheats are prohibited.|#ff5c5c">Alert</button>
                 </div>
                 <div class="notice-content">
-                  <label for="notice-message">通知内容</label>
+                  <label for="notice-message">Message</label>
                   <textarea
                     id="notice-message"
                     rows="5"
                     maxlength="512"
                     required
-                    placeholder="输入要向全服广播的系统通知…"
+                    placeholder="Enter system notice to broadcast…"
                     aria-describedby="notice-length"
                   ></textarea>
-                  <span id="notice-length" class="muted">0 / 512 字节</span>
+                  <span id="notice-length" class="muted">0 / 512 bytes</span>
                 </div>
                 <div class="notice-colors">
-                  <label for="notice-color">文字颜色</label>
+                  <label for="notice-color">Text color</label>
                   <input id="notice-color" type="color" value="#ffd278" />
                   <input
                     id="notice-color-hex"
@@ -528,29 +529,29 @@
                     maxlength="7"
                     required
                     spellcheck="false"
-                    aria-label="十六进制颜色"
+                    aria-label="Hex color"
                   />
-                  <div class="color-swatches" aria-label="快捷颜色">
-                    <button type="button" class="swatch" data-color="#ffd278" style="--swatch:#ffd278" title="金黄"></button>
-                    <button type="button" class="swatch" data-color="#ff5555" style="--swatch:#ff5555" title="红色"></button>
-                    <button type="button" class="swatch" data-color="#4dff9e" style="--swatch:#4dff9e" title="绿色"></button>
-                    <button type="button" class="swatch" data-color="#58d5ff" style="--swatch:#58d5ff" title="青蓝"></button>
-                    <button type="button" class="swatch" data-color="#d79bff" style="--swatch:#d79bff" title="紫色"></button>
-                    <button type="button" class="swatch" data-color="#ffffff" style="--swatch:#ffffff" title="纯白"></button>
+                  <div class="color-swatches" aria-label="Quick colors">
+                    <button type="button" class="swatch" data-color="#ffd278" style="--swatch:#ffd278" title="Gold"></button>
+                    <button type="button" class="swatch" data-color="#ff5555" style="--swatch:#ff5555" title="Red"></button>
+                    <button type="button" class="swatch" data-color="#4dff9e" style="--swatch:#4dff9e" title="Green"></button>
+                    <button type="button" class="swatch" data-color="#58d5ff" style="--swatch:#58d5ff" title="Cyan"></button>
+                    <button type="button" class="swatch" data-color="#d79bff" style="--swatch:#d79bff" title="Purple"></button>
+                    <button type="button" class="swatch" data-color="#ffffff" style="--swatch:#ffffff" title="White"></button>
                   </div>
                 </div>
                 <div class="save-row">
-                  <button id="send-notice" class="primary" type="submit" disabled>发送通知</button>
+                  <button id="send-notice" class="primary" type="submit" disabled>Send Notice</button>
                 </div>
               </fieldset>
             </form>
             <div class="card notice-preview-card">
-              <label for="notice-preview">游戏聊天栏实时预览</label>
+              <label for="notice-preview">In-game chat preview</label>
               <div class="chat-stage">
                 <div class="chat-sample muted">[Local] Player: hi!</div>
-                <div id="notice-preview">通知预览</div>
+                <div id="notice-preview">Notice preview</div>
               </div>
-              <p class="muted">注：管理员在游戏聊天框输入 <code>/global 内容</code> 或 <code>/map 内容</code> 可发送原生全服或地图频道消息，与此处的系统通知独立；输入 <code>!help</code> 可查看全部管理员聊天指令（<code>!spawn</code> / <code>!give</code> / <code>!giveall</code> / <code>!giverandom</code> / <code>!givestar</code> / <code>!giveallstar</code> / <code>!undo</code> / <code>!ban</code> / <code>!unhel</code> / <code>!tp</code>）。</p>
+              <p class="muted">Note: Admins can also type <code>/global &lt;msg&gt;</code> or <code>/map &lt;msg&gt;</code> in chat for native channel broadcasts, or <code>!help</code> to list admin chat commands (<code>!spawn</code> / <code>!give</code> / <code>!giveall</code> / <code>!giverandom</code> / <code>!givestar</code> / <code>!giveallstar</code> / <code>!undo</code> / <code>!ban</code> / <code>!unhel</code> / <code>!tp</code>).</p>
             </div>
           </div>
           <p id="notice-status" class="message" role="status" hidden></p>
@@ -560,20 +561,20 @@
         <section id="settings-view" hidden>
           <div class="section-heading view-heading">
             <div>
-              <h2>全局设置</h2>
-              <p class="muted">修改核心规则后点击底部「保存全局设置」即刻生效；初始花瓣在下方独立卡片保存。</p>
+              <h2>Global Settings</h2>
+              <p class="muted">Click "Save Global Settings" below to apply core rule changes; starter petals are saved separately.</p>
             </div>
           </div>
           <form id="settings-form">
             <fieldset id="settings-fields" disabled>
               <div class="settings-grid">
                 <div class="card settings-card">
-                  <h3>账号与社交</h3>
+                  <h3>Accounts & Social</h3>
                   <label class="checkbox guest-setting">
-                    <input id="allow-guests" type="checkbox" />是否允许游客
+                    <input id="allow-guests" type="checkbox" />Allow guest accounts
                   </label>
                   <div class="level-row">
-                    <label for="initial-level">初始等级</label>
+                    <label for="initial-level">Initial level</label>
                     <input
                       id="initial-level"
                       type="number"
@@ -584,15 +585,15 @@
                       required
                       aria-describedby="initial-level-description"
                     />
-                    <span id="initial-level-description" class="muted">仅新账号生效。0 表示 0 EXP，其他值表示该级经验满。</span>
+                    <span id="initial-level-description" class="muted">New accounts only. 0 = 0 EXP; other values fill that level.</span>
                   </div>
                   <div class="level-row">
-                    <label for="daily-login-stars">每日登录赠送 Stars</label>
+                    <label for="daily-login-stars">Daily login Stars</label>
                     <input id="daily-login-stars" type="number" min="0" max="4294967295" step="1" value="0" required aria-describedby="daily-login-stars-description" />
-                    <span id="daily-login-stars-description" class="muted">按 UTC+8 每天首次登录发放。0 表示不赠送。</span>
+                    <span id="daily-login-stars-description" class="muted">Granted on first login each UTC+8 day. 0 disables.</span>
                   </div>
                   <div class="level-row">
-                    <label for="squad-level-limit">组队等级限制</label>
+                    <label for="squad-level-limit">Squad level gap</label>
                     <input
                       id="squad-level-limit"
                       type="number"
@@ -603,14 +604,14 @@
                       required
                       aria-describedby="squad-level-description"
                     />
-                    <span id="squad-level-description" class="muted">队员之间允许的最大等级差</span>
+                    <span id="squad-level-description" class="muted">Max level difference between squadmates</span>
                   </div>
                 </div>
 
                 <div class="card settings-card">
-                  <h3>玩法与掉落</h3>
+                  <h3>Gameplay & Drops</h3>
                   <div class="level-row">
-                    <label for="base-drop-multiplier">掉落基础倍率</label>
+                    <label for="base-drop-multiplier">Base drop multiplier</label>
                     <input
                       id="base-drop-multiplier"
                       type="number"
@@ -622,85 +623,85 @@
                     />
                   </div>
                   <label class="checkbox guest-setting">
-                    <input id="cancel-mark-confinement" type="checkbox" aria-describedby="mark-confinement-description" />是否取消 Mark 禁足
+                    <input id="cancel-mark-confinement" type="checkbox" aria-describedby="mark-confinement-description" />Disable Mark confinement
                   </label>
-                  <p id="mark-confinement-description" class="muted">勾选后立即解除现有 Mark 禁足，后续 Mark 也不再禁足；取消勾选后，全稀有度新 Mark 统一禁足 300 秒（5 分钟）。</p>
+                  <p id="mark-confinement-description" class="muted">When checked, clears active Mark confinements and prevents new ones; when unchecked, Mark confines for 300s (5m) across all rarities.</p>
                 </div>
 
                 <div class="card settings-card settings-card-wide">
-                  <h3>商店</h3>
-                  <p class="muted">各稀有度数量总和必须为 10。保存后用于后续刷新，每次随机选取商品；已锁定的个人报价继续保留。</p>
+                  <h3>Shop</h3>
+                  <p class="muted">Rarity counts must sum to 10. Applies on future refreshes; locked player offers stay intact.</p>
                   <div class="level-row">
-                    <label for="shop-legendary-count">Legendary 数量</label>
+                    <label for="shop-legendary-count">Legendary count</label>
                     <input id="shop-legendary-count" type="number" min="0" max="10" step="1" required />
                   </div>
                   <div class="level-row">
-                    <label for="shop-mythic-count">Mythic 数量</label>
+                    <label for="shop-mythic-count">Mythic count</label>
                     <input id="shop-mythic-count" type="number" min="0" max="10" step="1" required />
                   </div>
                   <div class="level-row">
-                    <label for="shop-ultra-count">Ultra 数量</label>
+                    <label for="shop-ultra-count">Ultra count</label>
                     <input id="shop-ultra-count" type="number" min="0" max="10" step="1" required />
                   </div>
                   <div class="level-row">
-                    <label for="shop-super-count">Super 数量</label>
+                    <label for="shop-super-count">Super count</label>
                     <input id="shop-super-count" type="number" min="0" max="10" step="1" required />
                   </div>
                   <p id="shop-count-total" class="muted" role="status"></p>
                   <div class="level-row">
-                    <label for="shop-refresh-seconds">刷新间隔（秒）</label>
+                    <label for="shop-refresh-seconds">Refresh interval (s)</label>
                     <input id="shop-refresh-seconds" type="number" min="1" max="4294967295" step="1" required />
                   </div>
-                  <p class="muted">默认 72000 秒（20 小时），从上次刷新时间计算。立即刷新使用已保存的设置，并重新开始倒计时。</p>
-                  <button id="refresh-shop-now" type="button">立即刷新商店</button>
+                  <p class="muted">Default 72000s (20h) from the last refresh. Refresh Now uses saved settings and resets the timer.</p>
+                  <button id="refresh-shop-now" type="button">Refresh Shop Now</button>
                   <p id="shop-refresh-status" class="message" role="status" hidden></p>
                 </div>
 
                 <div class="card settings-card settings-card-wide">
-                  <h3>刷怪密度与 Super 冷却</h3>
+                  <h3>Spawn Density & Super Cooldowns</h3>
                   <div class="level-row">
-                    <label for="area-per-mob">每只怪物的默认面积基准</label>
+                    <label for="area-per-mob">Default area per mob</label>
                     <input id="area-per-mob" type="number" min="1" max="4294967295" step="1" value="1000000" required aria-describedby="area-per-mob-description" />
-                    <span id="area-per-mob-description" class="muted">数值越小，怪物越密集。保存后立即调整目标数量，现存怪物继续保留。</span>
+                    <span id="area-per-mob-description" class="muted">Lower values mean higher mob density. Updates target caps immediately; existing mobs stay.</span>
                     <details class="spawn-area-details">
-                      <summary>按地图设置面积基准 <span id="area-overrides-badge" class="count-pill"></span></summary>
+                      <summary>Per-map area overrides <span id="area-overrides-badge" class="count-pill"></span></summary>
                       <div class="override-tools">
-                        <input id="area-override-filter" type="search" placeholder="筛选地图…" aria-label="筛选地图面积设置" />
-                        <button id="clear-area-overrides" class="chip-btn" type="button">清空全部覆写</button>
+                        <input id="area-override-filter" type="search" placeholder="Filter maps…" aria-label="Filter map area overrides" />
+                        <button id="clear-area-overrides" class="chip-btn" type="button">Clear Overrides</button>
                       </div>
-                      <p class="muted">留空使用默认值。地图原有的区域密度倍率仍然生效。</p>
+                      <p class="muted">Leave blank to use the default. Per-zone density multipliers still apply.</p>
                       <div id="area-per-mob-overrides"></div>
                     </details>
                   </div>
                   <div class="level-row">
-                    <label for="super-spawn-cooldown">Super 自然生成默认冷却（秒）</label>
+                    <label for="super-spawn-cooldown">Default natural Super cooldown (s)</label>
                     <input id="super-spawn-cooldown" type="number" min="0" max="4294967295" step="1" value="900" required />
-                    <span class="muted">每张地图按种类独立计时。自然生成的 Super 存活时暂停同种 Super 刷新，死亡后开始冷却。0 表示关闭。手动生成和召唤不计入冷却。<a href="/mobs">查看怪物地图</a></span>
+                    <span class="muted">Tracked per species on each map. Natural Super spawns pause while one of that species is alive and cool down after death. 0 disables. Manual spawns and summons do not trigger cooldowns. <a href="/mobs">View Mob Map</a></span>
                     <details class="super-cooldown-details">
-                      <summary>按怪物设置冷却（秒） <span id="super-overrides-badge" class="count-pill"></span></summary>
+                      <summary>Per-mob cooldown overrides (s) <span id="super-overrides-badge" class="count-pill"></span></summary>
                       <div class="override-tools">
-                        <input id="super-override-filter" type="search" placeholder="筛选怪物…" aria-label="筛选怪物冷却设置" />
-                        <button id="clear-super-overrides" class="chip-btn" type="button">清空全部覆写</button>
+                        <input id="super-override-filter" type="search" placeholder="Filter mobs…" aria-label="Filter mob cooldown overrides" />
+                        <button id="clear-super-overrides" class="chip-btn" type="button">Clear Overrides</button>
                       </div>
-                      <p class="muted">留空使用默认冷却。</p>
+                      <p class="muted">Leave blank to use the default cooldown.</p>
                       <div id="super-spawn-overrides"></div>
                     </details>
                   </div>
                 </div>
 
                 <div class="card settings-card settings-card-wide">
-                  <h3>Forge 与 Unique 冷却</h3>
+                  <h3>Forge & Unique Cooldowns</h3>
                   <div class="level-row">
-                    <label for="forge-min-seconds">Forge 最短冷却（秒）</label>
+                    <label for="forge-min-seconds">Forge min cooldown (s)</label>
                     <input id="forge-min-seconds" type="number" min="0" max="4294967295" step="1" required />
-                    <label for="forge-max-seconds">最长冷却（秒）</label>
+                    <label for="forge-max-seconds">Max cooldown (s)</label>
                     <input id="forge-max-seconds" type="number" min="0" max="4294967295" step="1" required />
-                    <span class="muted">下次锻造生效。<a href="/unique">查看和调整现有 Unique 冷却</a></span>
+                    <span class="muted">Applies to new forges. <a href="/unique">View and adjust active Unique cooldowns</a></span>
                     <details class="unique-cooldown-details">
-                      <summary>按 Unique 设置固定锻造冷却（秒） <span id="unique-overrides-badge" class="count-pill"></span></summary>
+                      <summary>Fixed per-Unique forge cooldowns (s) <span id="unique-overrides-badge" class="count-pill"></span></summary>
                       <div class="override-tools">
-                        <input id="unique-override-filter" type="search" placeholder="筛选 Unique 花瓣…" aria-label="筛选 Unique 冷却设置" />
-                        <button id="clear-unique-overrides" class="chip-btn" type="button">清空全部覆写</button>
+                        <input id="unique-override-filter" type="search" placeholder="Filter Unique petals…" aria-label="Filter Unique cooldown overrides" />
+                        <button id="clear-unique-overrides" class="chip-btn" type="button">Clear Overrides</button>
                       </div>
                       <div id="unique-fixed-cooldowns"></div>
                     </details>
@@ -709,12 +710,12 @@
 
                 <div class="card settings-card settings-card-wide">
                   <div class="section-heading inventory-heading">
-                    <h3>奖励花瓣集合 <span class="muted">用于 Bug 反馈发奖池</span></h3>
+                    <h3>Reward Petal Pool <span class="muted">Used for bug report rewards</span></h3>
                     <button
                       id="add-reward-item"
                       type="button"
-                      aria-label="添加奖励花瓣"
-                      title="添加奖励花瓣"
+                      aria-label="Add reward petal"
+                      title="Add reward petal"
                     >+</button>
                   </div>
                   <div id="settings-inventory" class="inventory"></div>
@@ -723,8 +724,8 @@
 
               <div class="save-row sticky-save">
                 <span id="settings-dirty" class="muted"></span>
-                <button id="reload-settings" type="button">重新载入</button>
-                <button id="save-settings" class="primary" type="submit">保存全局设置</button>
+                <button id="reload-settings" type="button">Reload</button>
+                <button id="save-settings" class="primary" type="submit">Save Global Settings</button>
               </div>
             </fieldset>
           </form>
@@ -733,15 +734,15 @@
           <form id="starter-form" class="card settings-card">
             <fieldset id="starter-fields">
               <div class="section-heading inventory-heading">
-                <h3>初始花瓣 <span class="muted">独立保存</span></h3>
-                <button id="add-starter-item" type="button">+ 添加花瓣</button>
+                <h3>Starter Petals <span class="muted">Saved separately</span></h3>
+                <button id="add-starter-item" type="button">+ Add Petal</button>
               </div>
-              <p class="muted">仅对之后首次领取初始花瓣的账号生效。</p>
-              <div id="starter-inventory" class="inventory"></div>
+              <p class="muted">Applies only to accounts claiming starter petals for the first time.</p>
+              <div id="starter-inventory" class="inventory inventory-scroll"></div>
               <div class="save-row">
                 <span id="starter-dirty" class="muted"></span>
-                <button id="reload-starter" type="button">重新载入</button>
-                <button id="save-starter" class="primary" type="submit">保存初始花瓣</button>
+                <button id="reload-starter" type="button">Reload</button>
+                <button id="save-starter" class="primary" type="submit">Save Starter Petals</button>
               </div>
             </fieldset>
           </form>
@@ -752,37 +753,37 @@
         <section id="spawn-view" hidden>
           <div class="section-heading view-heading">
             <div>
-              <h2>刷怪</h2>
+              <h2>Spawn Mobs</h2>
               <span id="spawn-map-name" class="muted"></span>
             </div>
-            <div class="map-legend" aria-label="图例">
-              <span><i class="legend-dot" style="--c:#f9fcfa;--b:#7d8b84"></i>出生点</span>
-              <span><i class="legend-dot" style="--c:#e4a51d"></i>存档点</span>
-              <span><i class="legend-dot" style="--c:#6552ac"></i>传送门</span>
-              <span><i class="legend-dot" style="--c:#10b981"></i>在线玩家</span>
-              <span><i class="legend-dot" style="--c:#d35745"></i>上次刷怪</span>
+            <div class="map-legend" aria-label="Legend">
+              <span><i class="legend-dot" style="--c:#f9fcfa;--b:#7d8b84"></i>Spawn</span>
+              <span><i class="legend-dot" style="--c:#e4a51d"></i>Checkpoint</span>
+              <span><i class="legend-dot" style="--c:#6552ac"></i>Portal</span>
+              <span><i class="legend-dot" style="--c:#10b981"></i>Online Player</span>
+              <span><i class="legend-dot" style="--c:#d35745"></i>Last Spawn</span>
             </div>
           </div>
           <p id="spawn-status" class="message" role="status" hidden></p>
           <div class="spawn-workspace">
             <div class="map-workspace card">
               <div class="map-toolbar">
-                <label class="sr-only" for="spawn-map">地图</label>
-                <select id="spawn-map" aria-label="地图" disabled></select>
+                <label class="sr-only" for="spawn-map">Map</label>
+                <select id="spawn-map" aria-label="Map" disabled></select>
                 <div class="map-zoom">
-                  <button id="map-zoom-out" class="icon" type="button" title="缩小" aria-label="缩小">&#8722;</button>
-                  <output id="map-scale" aria-label="缩放比例">100%</output>
-                  <button id="map-zoom-in" class="icon" type="button" title="放大" aria-label="放大">+</button>
-                  <button id="map-fit" class="icon" type="button" title="适应地图" aria-label="适应地图">&#10530;</button>
+                  <button id="map-zoom-out" class="icon" type="button" title="Zoom out" aria-label="Zoom out">&#8722;</button>
+                  <output id="map-scale" aria-label="Zoom scale">100%</output>
+                  <button id="map-zoom-in" class="icon" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+                  <button id="map-fit" class="icon" type="button" title="Fit map" aria-label="Fit map">&#10530;</button>
                 </div>
               </div>
               <div id="map-surface" class="map-surface">
-                <canvas id="spawn-canvas" tabindex="0" aria-label="刷怪地图" title="滚轮或双指缩放，拖拽移动，点击选点"></canvas>
-                <p id="map-empty" class="map-empty">正在加载地图…</p>
+                <canvas id="spawn-canvas" tabindex="0" aria-label="Spawn map" title="Scroll/pinch to zoom, drag to pan, click to pick point"></canvas>
+                <p id="map-empty" class="map-empty">Loading map…</p>
               </div>
               <div class="map-caption">
                 <span id="map-dimensions"></span>
-                <span id="map-position">尚未选择坐标</span>
+                <span id="map-position">No coordinates selected</span>
               </div>
             </div>
 
@@ -790,22 +791,22 @@
               <form id="spawn-form" class="card">
                 <fieldset id="spawn-fields" disabled>
                   <div class="section-heading">
-                    <h3>生成位置</h3>
-                    <button id="spawn-use-origin" class="chip-btn" type="button" title="定位到出生点">出生点</button>
+                    <h3>Spawn Position</h3>
+                    <button id="spawn-use-origin" class="chip-btn" type="button" title="Center on spawn point">Origin</button>
                   </div>
                   <div class="spawn-coordinates">
                     <label for="spawn-x">X<input id="spawn-x" type="number" step="any" required /></label>
                     <label for="spawn-y">Y<input id="spawn-y" type="number" step="any" required /></label>
                   </div>
                   <div class="section-heading inventory-heading">
-                    <h3>怪物</h3>
-                    <button id="choose-spawn-mob" type="button" title="选择怪物与稀有度" aria-label="选择怪物与稀有度">+</button>
+                    <h3>Mob</h3>
+                    <button id="choose-spawn-mob" type="button" title="Choose mob and rarity" aria-label="Choose mob and rarity">+</button>
                   </div>
                   <div class="spawn-mob-row">
                     <div id="spawn-mob"></div>
                     <div class="spawn-mob-meta">
                       <p id="spawn-mob-name" class="muted"></p>
-                      <div class="quick-chips spawn-count-chips" aria-label="快捷刷怪数量">
+                      <div class="quick-chips spawn-count-chips" aria-label="Quick spawn counts">
                         <button type="button" class="chip-btn" data-spawn-count="1">&times;1</button>
                         <button type="button" class="chip-btn" data-spawn-count="5">&times;5</button>
                         <button type="button" class="chip-btn" data-spawn-count="10">&times;10</button>
@@ -814,23 +815,23 @@
                     </div>
                   </div>
                   <div class="spawn-submit-row">
-                    <button id="spawn-submit" class="primary" type="submit" disabled>刷怪</button>
-                    <button id="spawn-undo" class="danger" type="button" hidden>撤销上次刷怪</button>
+                    <button id="spawn-submit" class="primary" type="submit" disabled>Spawn Mobs</button>
+                    <button id="spawn-undo" class="danger" type="button" hidden>Undo Last Spawn</button>
                   </div>
                 </fieldset>
               </form>
 
               <section id="spawn-recent-card" class="card spawn-panel" hidden>
-                <h3>最近刷怪</h3>
+                <h3>Recent Spawns</h3>
                 <div id="spawn-recent" class="quick-chips"></div>
               </section>
 
               <section class="card spawn-panel">
                 <div class="section-heading">
-                  <h3>当前地图在线玩家 <span id="spawn-players-count" class="count-pill">0</span></h3>
-                  <button id="refresh-spawn-players" class="chip-btn" type="button">刷新</button>
+                  <h3>Online Players on Map <span id="spawn-players-count" class="count-pill">0</span></h3>
+                  <button id="refresh-spawn-players" class="chip-btn" type="button">Refresh</button>
                 </div>
-                <p class="muted">点击玩家可快速定位并填入坐标</p>
+                <p class="muted">Click a player to center and fill coordinates</p>
                 <div id="spawn-players" class="spawn-players-list"></div>
               </section>
             </aside>
@@ -841,43 +842,43 @@
         <section id="audit-view" hidden>
           <div class="section-heading view-heading">
             <div>
-              <h2>操作记录与撤销</h2>
-              <p class="muted">记录所有后台关键操作；支持对刷怪、全服发放、单人修改/批量发放、封禁与初始花瓣执行一键撤销。</p>
+              <h2>Audit Log & Undo</h2>
+              <p class="muted">Tracks key admin actions; supports one-click undo for spawns, grants, profile edits, bans, and starter petals.</p>
             </div>
           </div>
           <p id="audit-status" class="message" role="status" hidden></p>
           <div class="card audit-card">
             <div class="filters audit-filters">
-              <input id="audit-search" type="search" placeholder="搜索操作人、目标或摘要…" aria-label="搜索操作记录" />
-              <select id="audit-action-filter" aria-label="按操作类型筛选">
-                <option value="">全部操作类型</option>
-                <option value="spawn">刷怪</option>
-                <option value="broadcast_grant">全服发放</option>
-                <option value="bulk_grant">单人批量发放</option>
-                <option value="user_edit">单人存档修改</option>
-                <option value="ban">账号封禁</option>
-                <option value="unban">解除封禁</option>
-                <option value="hel_release">解除地狱禁足</option>
-                <option value="starter_grant">初始花瓣</option>
-                <option value="notice">系统通知</option>
-                <option value="settings">全局设置</option>
-                <option value="shop_refresh">商店刷新</option>
-                <option value="unique_cooldown">Unique 冷却</option>
-                <option value="server_restart">计划重启</option>
-                <option value="server_shutdown">计划关服</option>
-                <option value="server_cancel">取消启停</option>
-                <option value="clear_mobs">地图清怪</option>
-                <option value="clear_drops">地图清掉落</option>
-                <option value="heal_map">全图治疗</option>
-                <option value="pyramid_shift">金字塔换图</option>
-                <option value="kick">踢出玩家</option>
-                <option value="kill_player">击杀玩家</option>
-                <option value="heal_player">玩家治疗</option>
-                <option value="teleport">传送玩家</option>
-                <option value="admin_role">管理员权限</option>
-                <option value="reset_talents">重置天赋</option>
+              <input id="audit-search" type="search" placeholder="Search actor, target, or summary…" aria-label="Search audit log" />
+              <select id="audit-action-filter" aria-label="Filter by action">
+                <option value="">All actions</option>
+                <option value="spawn">Spawn</option>
+                <option value="broadcast_grant">Broadcast Grant</option>
+                <option value="bulk_grant">Bulk Grant</option>
+                <option value="user_edit">Profile Edit</option>
+                <option value="ban">Ban</option>
+                <option value="unban">Unban</option>
+                <option value="hel_release">Hel Release</option>
+                <option value="starter_grant">Starter Petals</option>
+                <option value="notice">System Notice</option>
+                <option value="settings">Global Settings</option>
+                <option value="shop_refresh">Shop Refresh</option>
+                <option value="unique_cooldown">Unique Cooldown</option>
+                <option value="server_restart">Server Restart</option>
+                <option value="server_shutdown">Server Shutdown</option>
+                <option value="server_cancel">Cancel Lifecycle</option>
+                <option value="clear_mobs">Clear Mobs</option>
+                <option value="clear_drops">Clear Drops</option>
+                <option value="heal_map">Heal Map</option>
+                <option value="pyramid_shift">Pyramid Shift</option>
+                <option value="kick">Kick Player</option>
+                <option value="kill_player">Kill Player</option>
+                <option value="heal_player">Heal Player</option>
+                <option value="teleport">Teleport</option>
+                <option value="admin_role">Admin Role</option>
+                <option value="reset_talents">Reset Talents</option>
               </select>
-              <label class="checkbox"><input id="audit-undoable-only" type="checkbox" />仅看可撤销</label>
+              <label class="checkbox"><input id="audit-undoable-only" type="checkbox" />Undoable only</label>
               <span id="audit-count" class="result-count"></span>
             </div>
             <div class="table-scroll">
@@ -885,17 +886,17 @@
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>时间</th>
-                    <th>操作人</th>
-                    <th>类型</th>
-                    <th>摘要</th>
-                    <th>目标</th>
-                    <th>状态 / 操作</th>
+                    <th>Time</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Summary</th>
+                    <th>Target</th>
+                    <th>Status / Action</th>
                   </tr>
                 </thead>
                 <tbody id="audit-list"></tbody>
               </table>
-              <p id="audit-empty" class="empty" hidden>暂无符合条件的操作记录</p>
+              <p id="audit-empty" class="empty" hidden>No matching audit entries</p>
             </div>
           </div>
         </section>
@@ -904,78 +905,78 @@
         <section id="ops-view" hidden>
           <div class="section-heading view-heading">
             <div>
-              <h2>服务器与世界运维控制</h2>
-              <p class="muted">管理服务器优雅重启/关服倒计时，以及各地图实时清怪、清掉落、全体复活与金字塔换图。</p>
+              <h2>Server & World Operations</h2>
+              <p class="muted">Manage graceful restart/shutdown countdowns and live per-map actions (clear mobs/drops, heal all, force Pyramid shift).</p>
             </div>
           </div>
           <p id="ops-status" class="message" role="status" hidden></p>
 
           <div id="ops-scheduled-banner" class="ops-scheduled-banner" hidden>
             <div class="ops-scheduled-info">
-              <strong id="ops-scheduled-title">已计划服务器操作</strong>
+              <strong id="ops-scheduled-title">Scheduled Server Action</strong>
               <span id="ops-scheduled-detail" class="muted"></span>
             </div>
-            <button id="ops-cancel-lifecycle" type="button">取消计划</button>
+            <button id="ops-cancel-lifecycle" type="button">Cancel Schedule</button>
           </div>
 
           <dl class="performance-overview">
             <div class="kpi-card">
-              <dt>运行时长</dt>
+              <dt>Uptime</dt>
               <dd id="ops-uptime">—</dd>
             </div>
             <div class="kpi-card">
-              <dt>在线玩家 / 连接</dt>
+              <dt>Players / Connections</dt>
               <dd id="ops-online">—</dd>
             </div>
             <div class="kpi-card">
-              <dt>活跃地图</dt>
+              <dt>Active Worlds</dt>
               <dd id="ops-worlds">—</dd>
             </div>
             <div class="kpi-card">
-              <dt>野生怪 / 地面掉落</dt>
+              <dt>Wild Mobs / Drops</dt>
               <dd id="ops-entities">—</dd>
             </div>
           </dl>
 
           <section class="card ops-lifecycle-card">
             <div class="section-heading">
-              <h3>进程启停控制</h3>
-              <span class="muted">倒计时期间会向全服广播红色提醒，并在结束前刷盘落库</span>
+              <h3>Process Lifecycle</h3>
+              <span class="muted">Broadcasts countdown warnings globally and flushes DB state before exiting</span>
             </div>
             <div class="ops-lifecycle-controls">
-              <label for="ops-delay">倒计时（秒）</label>
+              <label for="ops-delay">Delay (s)</label>
               <input id="ops-delay" type="number" min="0" max="300" step="1" value="10" />
-              <div class="quick-chips" aria-label="快捷倒计时">
-                <button type="button" class="chip-btn" data-ops-delay="0">立即</button>
-                <button type="button" class="chip-btn" data-ops-delay="10">10 秒</button>
-                <button type="button" class="chip-btn" data-ops-delay="30">30 秒</button>
-                <button type="button" class="chip-btn" data-ops-delay="60">60 秒</button>
+              <div class="quick-chips" aria-label="Quick delays">
+                <button type="button" class="chip-btn" data-ops-delay="0">Now</button>
+                <button type="button" class="chip-btn" data-ops-delay="10">10s</button>
+                <button type="button" class="chip-btn" data-ops-delay="30">30s</button>
+                <button type="button" class="chip-btn" data-ops-delay="60">60s</button>
               </div>
-              <input id="ops-reason" type="text" maxlength="160" placeholder="原因说明（可选，会显示在全服公告与操作记录中）" aria-label="重启或关服原因" />
+              <input id="ops-reason" type="text" maxlength="160" placeholder="Reason (optional, shown in announcements and Audit Log)" aria-label="Restart or shutdown reason" />
             </div>
             <div class="save-row compact-save">
-              <span class="muted">通过 serve.mjs 运行时重启会自动拉起；独立进程退出码为 42（重启）/ 0（关服）。</span>
-              <button id="ops-restart-btn" class="accent" type="button">重启服务器</button>
-              <button id="ops-shutdown-btn" class="danger" type="button">关闭服务器</button>
+              <span class="muted">Under serve.mjs, restarts auto-relaunch. Standalone exit codes: 42 (restart) / 0 (shutdown).</span>
+              <button id="ops-restart-btn" class="accent" type="button">Restart Server</button>
+              <button id="ops-shutdown-btn" class="danger" type="button">Shutdown Server</button>
             </div>
           </section>
 
           <section class="card ops-maps-card">
             <div class="section-heading">
-              <h3>各地图实时控制</h3>
-              <span class="muted">仅对已加载的地图生效</span>
+              <h3>Live Map Controls</h3>
+              <span class="muted">Applies only to loaded maps</span>
             </div>
             <div class="table-scroll">
               <table class="ops-maps-table">
                 <thead>
                   <tr>
-                    <th>地图</th>
-                    <th>状态</th>
+                    <th>Map</th>
+                    <th>Status</th>
                     <th class="number">Tick</th>
-                    <th class="number">玩家</th>
-                    <th class="number">野生怪（稀有）</th>
-                    <th class="number">掉落物</th>
-                    <th>快捷操作</th>
+                    <th class="number">Players</th>
+                    <th class="number">Mobs (Rare)</th>
+                    <th class="number">Drops</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="ops-maps-list"></tbody>
@@ -988,35 +989,35 @@
         <section id="performance-view" hidden>
           <div class="section-heading performance-heading view-heading">
             <div>
-              <h2>性能监控</h2>
-              <span id="performance-window" class="muted">最近 60 秒</span>
+              <h2>Performance</h2>
+              <span id="performance-window" class="muted">Last 60s</span>
             </div>
           </div>
           <p id="performance-status" class="message" role="status" hidden></p>
 
           <dl class="performance-overview">
             <div class="kpi-card">
-              <dt>世界模拟线程上限</dt>
+              <dt>Max World Threads</dt>
               <dd id="performance-world-threads">—</dd>
             </div>
             <div class="kpi-card">
-              <dt>模拟工作线程</dt>
+              <dt>Worker Threads</dt>
               <dd id="performance-worker-threads">—</dd>
               <span id="performance-thread-mode" class="muted"></span>
             </div>
             <div class="kpi-card">
-              <dt>物理 / 逻辑核心</dt>
+              <dt>Physical / Logical Cores</dt>
               <dd id="performance-core-count">—</dd>
             </div>
             <div class="kpi-card">
-              <dt>系统 CPU 平均利用率</dt>
+              <dt>Avg System CPU</dt>
               <dd id="performance-cpu-usage">—</dd>
             </div>
           </dl>
 
-          <section class="card performance-chart-card" aria-label="实时趋势图">
+          <section class="card performance-chart-card" aria-label="Live trend chart">
             <div class="section-heading">
-              <h3>实时走势 <span class="muted">最近 60 次采样</span></h3>
+              <h3>Live Trend <span class="muted">Last 60 samples</span></h3>
               <div class="chart-legend">
                 <span><i class="legend-dot" style="--c:#2f855a"></i>Tick p95 (ms)</span>
                 <span><i class="legend-dot" style="--c:#3182ce"></i>Cycle p95 (ms)</span>
@@ -1027,61 +1028,61 @@
           </section>
 
           <section class="performance-section card" aria-labelledby="timings-title">
-            <h3 id="timings-title">执行耗时</h3>
+            <h3 id="timings-title">Timings</h3>
             <p class="muted">
-              整轮包含先后执行的世界模拟、状态投影与入队，共享一个 Tick 周期预算。分阶段百分位不能相加得到整轮百分位。
+              Cycle covers world simulation, projection, and queueing under one tick budget. Phase percentiles are not additive.
             </p>
             <div class="table-scroll">
               <table class="performance-table">
                 <caption class="sr-only">
-                  最近统计窗口内的执行耗时，单位为毫秒。超预算比例为执行耗时严格大于对应预算的样本比例。
+                  Execution timings in milliseconds over the recent window. Over-budget % is samples strictly above budget.
                 </caption>
                 <thead>
                   <tr>
-                    <th>阶段</th>
-                    <th class="number">预算</th>
-                    <th class="number">平均</th>
+                    <th>Phase</th>
+                    <th class="number">Budget</th>
+                    <th class="number">Mean</th>
                     <th class="number">p50</th>
                     <th class="number">p95</th>
                     <th class="number">p99</th>
-                    <th class="number">最大</th>
-                    <th class="number" title="执行耗时大于预算的样本比例">超预算比例</th>
-                    <th class="number">样本数</th>
+                    <th class="number">Max</th>
+                    <th class="number" title="Percentage of samples exceeding budget">Over Budget</th>
+                    <th class="number">Samples</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr id="performance-cycle">
-                    <th scope="row">整轮 <span class="muted">模拟 + 本轮发布</span></th>
-                    <td class="number" data-metric="budgetMs" data-label="预算">—</td>
-                    <td class="number" data-metric="meanMs" data-label="平均">—</td>
+                    <th scope="row">Cycle <span class="muted">Sim + Publish</span></th>
+                    <td class="number" data-metric="budgetMs" data-label="Budget">—</td>
+                    <td class="number" data-metric="meanMs" data-label="Mean">—</td>
                     <td class="number" data-metric="p50Ms" data-label="p50">—</td>
                     <td class="number" data-metric="p95Ms" data-label="p95">—</td>
                     <td class="number" data-metric="p99Ms" data-label="p99">—</td>
-                    <td class="number" data-metric="maxMs" data-label="最大">—</td>
-                    <td class="number" data-metric="overBudgetPercent" data-label="超预算比例">—</td>
-                    <td class="number" data-metric="samples" data-label="样本数">—</td>
+                    <td class="number" data-metric="maxMs" data-label="Max">—</td>
+                    <td class="number" data-metric="overBudgetPercent" data-label="Over Budget">—</td>
+                    <td class="number" data-metric="samples" data-label="Samples">—</td>
                   </tr>
                   <tr id="performance-tick">
-                    <th scope="row">Tick <span class="muted">世界模拟</span></th>
-                    <td class="number" data-metric="budgetMs" data-label="预算">—</td>
-                    <td class="number" data-metric="meanMs" data-label="平均">—</td>
+                    <th scope="row">Tick <span class="muted">World Sim</span></th>
+                    <td class="number" data-metric="budgetMs" data-label="Budget">—</td>
+                    <td class="number" data-metric="meanMs" data-label="Mean">—</td>
                     <td class="number" data-metric="p50Ms" data-label="p50">—</td>
                     <td class="number" data-metric="p95Ms" data-label="p95">—</td>
                     <td class="number" data-metric="p99Ms" data-label="p99">—</td>
-                    <td class="number" data-metric="maxMs" data-label="最大">—</td>
-                    <td class="number" data-metric="overBudgetPercent" data-label="超预算比例">—</td>
-                    <td class="number" data-metric="samples" data-label="样本数">—</td>
+                    <td class="number" data-metric="maxMs" data-label="Max">—</td>
+                    <td class="number" data-metric="overBudgetPercent" data-label="Over Budget">—</td>
+                    <td class="number" data-metric="samples" data-label="Samples">—</td>
                   </tr>
                   <tr id="performance-publish">
-                    <th scope="row">Publish <span class="muted">状态投影与入队</span></th>
-                    <td class="number" data-metric="budgetMs" data-label="预算">—</td>
-                    <td class="number" data-metric="meanMs" data-label="平均">—</td>
+                    <th scope="row">Publish <span class="muted">Projection & Queue</span></th>
+                    <td class="number" data-metric="budgetMs" data-label="Budget">—</td>
+                    <td class="number" data-metric="meanMs" data-label="Mean">—</td>
                     <td class="number" data-metric="p50Ms" data-label="p50">—</td>
                     <td class="number" data-metric="p95Ms" data-label="p95">—</td>
                     <td class="number" data-metric="p99Ms" data-label="p99">—</td>
-                    <td class="number" data-metric="maxMs" data-label="最大">—</td>
-                    <td class="number" data-metric="overBudgetPercent" data-label="超预算比例">—</td>
-                    <td class="number" data-metric="samples" data-label="样本数">—</td>
+                    <td class="number" data-metric="maxMs" data-label="Max">—</td>
+                    <td class="number" data-metric="overBudgetPercent" data-label="Over Budget">—</td>
+                    <td class="number" data-metric="samples" data-label="Samples">—</td>
                   </tr>
                 </tbody>
                 <tbody id="performance-phases"></tbody>
@@ -1089,36 +1090,36 @@
             </div>
             <dl class="performance-overview performance-sub-metrics">
               <div class="kpi-card">
-                <dt>实际 Tick 频率</dt>
+                <dt>Actual Tick Rate</dt>
                 <dd id="performance-tick-rate">—</dd>
               </div>
               <div class="kpi-card">
-                <dt>Tick 起始间隔 p99</dt>
+                <dt>Tick Interval p99</dt>
                 <dd id="performance-tick-interval">—</dd>
               </div>
               <div class="kpi-card">
-                <dt>定时器迟到 p99</dt>
+                <dt>Timer Delay p99</dt>
                 <dd id="performance-schedule-delay">—</dd>
               </div>
             </dl>
             <p class="muted">
-              起始间隔包含事件循环等待。迟到相对本次定时器期限计算；逾期重设期限后，需结合起始间隔判断持续降速。手动推进不计入频率。
+              Interval includes event loop wait. Delay is measured against the scheduled deadline. Manual steps are excluded.
             </p>
           </section>
 
           <section class="performance-section card" aria-labelledby="cpu-title">
             <div class="section-heading cpu-heading">
               <div>
-                <h3 id="cpu-title">主机 CPU</h3>
+                <h3 id="cpu-title">Host CPU</h3>
                 <p id="performance-cpu-model" class="muted">—</p>
                 <p class="muted">
-                  系统在采样窗口内所有逻辑核的平均利用率，包含其他进程；无法单独反映某个 Tick 的执行或等待时间。
+                  Average utilization across all logical cores during the sample window, including other processes.
                 </p>
               </div>
               <span id="performance-cpu-sample" class="muted"></span>
             </div>
             <div id="performance-cpu-cores" class="cpu-cores"></div>
-            <p id="performance-cpu-empty" class="muted">暂无核心采样</p>
+            <p id="performance-cpu-empty" class="muted">No core samples yet</p>
           </section>
         </section>
       </div>
@@ -1128,23 +1129,23 @@
     <dialog id="item-dialog" aria-labelledby="item-dialog-title">
       <form id="item-form">
         <div class="section-heading">
-          <h2 id="item-dialog-title">选择花瓣</h2>
-          <button id="item-close" class="icon subtle" type="button" aria-label="关闭花瓣选择" title="关闭">&#215;</button>
+          <h2 id="item-dialog-title">Pick Petal</h2>
+          <button id="item-close" class="icon subtle" type="button" aria-label="Close picker" title="Close">&#215;</button>
         </div>
-        <input id="item-search" type="search" placeholder="搜索名称或 ID（如 Clover 或 #46）" aria-label="搜索花瓣或怪物" />
-        <div id="item-rarities" class="rarity-options" role="group" aria-label="稀有度"></div>
+        <input id="item-search" type="search" placeholder="Search name or ID (e.g. Clover or #46)" aria-label="Search petal or mob" />
+        <div id="item-rarities" class="rarity-options" role="group" aria-label="Rarity"></div>
         <p id="item-unique-note" class="info-callout" hidden>
-          通过后台发放的 <strong>Unique</strong> 会直接写入玩家独立库存，属于<strong>永久副本</strong>，不会被其他玩家锻造或夺走，也不影响全服 Unique 锻造归属。
+          Admin-granted <strong>Unique</strong> petals are stored as <strong>permanent copies</strong> in the player inventory, cannot be stolen, and do not affect global forged Unique ownership.
         </p>
-        <div id="item-catalog" class="item-catalog" aria-label="图标列表"></div>
-        <p id="item-empty" class="muted" hidden>没有符合条件的项目</p>
+        <div id="item-catalog" class="item-catalog" aria-label="Icon catalog"></div>
+        <p id="item-empty" class="muted" hidden>No matching items</p>
         <div class="item-editor">
           <div id="item-preview"></div>
           <div class="item-values">
             <p id="item-name"></p>
-            <label id="item-count-label" for="item-count">数量</label>
+            <label id="item-count-label" for="item-count">Count</label>
             <input id="item-count" type="number" min="0" max="4294967295" step="1" required value="1" />
-            <div id="item-quick-counts" class="quick-chips" aria-label="快捷数量">
+            <div id="item-quick-counts" class="quick-chips" aria-label="Quick counts">
               <button type="button" class="chip-btn" data-quick-count="1">1</button>
               <button type="button" class="chip-btn" data-quick-count="5">5</button>
               <button type="button" class="chip-btn" data-quick-count="10">10</button>
@@ -1155,9 +1156,9 @@
         </div>
         <p id="item-status" class="message" role="status" hidden></p>
         <div class="save-row">
-          <button id="item-remove" class="icon danger" type="button" aria-label="移除花瓣" title="移除花瓣">&#215;</button>
-          <button id="item-cancel" type="button">取消</button>
-          <button id="item-save" class="primary" type="submit">应用</button>
+          <button id="item-remove" class="icon danger" type="button" aria-label="Remove petal" title="Remove petal">&#215;</button>
+          <button id="item-cancel" type="button">Cancel</button>
+          <button id="item-save" class="primary" type="submit">Apply</button>
         </div>
       </form>
     </dialog>
@@ -1167,85 +1168,85 @@
       <form id="bulk-grant-form">
         <div class="section-heading">
           <div>
-            <h2 id="bulk-grant-title">单人批量发放 / 清空</h2>
+            <h2 id="bulk-grant-title">Bulk Grant / Clear</h2>
             <p id="bulk-grant-target" class="muted"></p>
           </div>
-          <button id="bulk-close" class="icon subtle" type="button" aria-label="关闭批量发放" title="关闭">&#215;</button>
+          <button id="bulk-close" class="icon subtle" type="button" aria-label="Close bulk grant" title="Close">&#215;</button>
         </div>
 
-        <div class="bulk-presets" aria-label="一键预设">
+        <div class="bulk-presets" aria-label="Presets">
           <button type="button" class="preset-btn" data-bulk-preset="super999">
-            <strong>全花瓣 Common–Super &times;999</strong>
-            <span>补足至至少 999（不含 Eternal/Unique）</span>
+            <strong>All Common–Super &times;999</strong>
+            <span>Top up to at least 999 (excl. Eternal/Unique)</span>
           </button>
           <button type="button" class="preset-btn" data-bulk-preset="eternal999">
-            <strong>全花瓣 Common–Eternal &times;999</strong>
-            <span>含永恒，不含 Unique</span>
+            <strong>All Common–Eternal &times;999</strong>
+            <span>Includes Eternal, excl. Unique</span>
           </button>
           <button type="button" class="preset-btn" data-bulk-preset="unique1">
-            <strong>全 Unique 永久副本 &times;1</strong>
-            <span>独立库存，不会被其他玩家夺走</span>
+            <strong>All Unique Copies &times;1</strong>
+            <span>Permanent copies, cannot be stolen</span>
           </button>
           <button type="button" class="preset-btn" data-bulk-preset="testkit">
-            <strong>测试满配（满级 + 全 Super &times;999）</strong>
-            <span>同时提升到最高等级</span>
+            <strong>Max Test Kit (Max Lv + Super &times;999)</strong>
+            <span>Also sets level to max</span>
           </button>
           <button type="button" class="preset-btn danger-preset" data-bulk-preset="clear">
-            <strong>清空全部花瓣</strong>
-            <span>全部稀有度设为 0 并解除装备</span>
+            <strong>Clear All Petals</strong>
+            <span>Sets all rarities to 0 and unequips</span>
           </button>
         </div>
 
         <div class="bulk-form-grid">
           <label>
-            发放模式
+            Mode
             <select id="bulk-mode">
-              <option value="min">补足至至少（不扣已有）</option>
-              <option value="set">直接设为指定数量</option>
-              <option value="add">在现有数量上叠加</option>
+              <option value="min">Top up to at least</option>
+              <option value="set">Set exact count</option>
+              <option value="add">Add to existing</option>
             </select>
           </label>
           <label>
-            数量
+            Count
             <input id="bulk-count" type="number" min="0" max="4294967295" step="1" value="999" required />
           </label>
           <label>
-            最低稀有度
+            Min rarity
             <select id="bulk-rarity-min"></select>
           </label>
           <label>
-            最高稀有度
+            Max rarity
             <select id="bulk-rarity-max"></select>
           </label>
           <label>
-            顺便设置等级（留空不变）
-            <input id="bulk-level" type="number" min="1" max="200" step="1" placeholder="保持当前" />
+            Set level (blank = keep)
+            <input id="bulk-level" type="number" min="1" max="200" step="1" placeholder="Keep current" />
           </label>
           <label>
-            顺便设置 Stars（留空不变）
-            <input id="bulk-stars" type="number" min="0" max="4294967295" step="1" placeholder="保持当前" />
+            Set Stars (blank = keep)
+            <input id="bulk-stars" type="number" min="0" max="4294967295" step="1" placeholder="Keep current" />
           </label>
         </div>
 
-        <div class="quick-chips bulk-quick-counts" aria-label="快捷数量">
-          <span class="muted">快捷数量：</span>
+        <div class="quick-chips bulk-quick-counts" aria-label="Quick counts">
+          <span class="muted">Quick count:</span>
           <button type="button" class="chip-btn" data-bulk-count="1">1</button>
           <button type="button" class="chip-btn" data-bulk-count="5">5</button>
           <button type="button" class="chip-btn" data-bulk-count="10">10</button>
           <button type="button" class="chip-btn" data-bulk-count="99">99</button>
           <button type="button" class="chip-btn" data-bulk-count="999">999</button>
-          <button type="button" class="chip-btn" data-bulk-count="0">0（清空）</button>
+          <button type="button" class="chip-btn" data-bulk-count="0">0 (Clear)</button>
         </div>
 
         <p id="bulk-unique-callout" class="info-callout" hidden>
-          已包含 <strong>Unique</strong> 稀有度：后台发放的 Unique 写入玩家独立库存，<strong>不会被其他玩家锻造或抢夺</strong>，且与全服锻造归属互不影响。
+          Includes <strong>Unique</strong> rarity: admin-granted Uniques are stored as <strong>permanent copies</strong>, cannot be stolen, and do not affect global ownership.
         </p>
         <p id="bulk-summary" class="bulk-summary"></p>
         <p id="bulk-status" class="message" role="status" hidden></p>
 
         <div class="save-row">
-          <button id="bulk-cancel" type="button">取消</button>
-          <button id="bulk-submit" class="primary" type="submit">执行批量发放</button>
+          <button id="bulk-cancel" type="button">Cancel</button>
+          <button id="bulk-submit" class="primary" type="submit">Execute Bulk Grant</button>
         </div>
       </form>
     </dialog>

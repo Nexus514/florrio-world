@@ -194,7 +194,7 @@ MOB_RADIUS = {"default": 30.0, "rock": 37.5, "ladybug": 33.5, "bee": 25.0, "ant_
               # Its Garden intro also updates Ladybug, Centipede and Dandelion sizes.
               "dandelion": 31.8,
               "mecha_flower": 25.0, "wasp_mecha": 30.0, "spider_mecha": 17.0, "crab_mecha": 35.0,
-              "assembler": 40.0, "barrel": 32.6}
+              "assembler": 40.0, "barrel": 40.0}
 def camel_to_snake(value: str) -> str:
     value = value.replace("/", "_")
     value = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", value)

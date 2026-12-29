@@ -66,6 +66,22 @@ bool WorldInstance::erase_entity_impl(core::EntityId entity, bool compact_drops)
     for (const auto cog : cogwheels) {
       erase_entity(cog);
     }
+    const auto seeds = found->dandelion_seeds;
+    for (const auto seed : seeds) {
+      if (const auto* sp = profile(seed); sp && sp->projectile_attached) {
+        erase_entity(seed);
+      }
+    }
+    if (const auto mounted = found->mounted_projectile; mounted.valid()) {
+      if (const auto* sp = profile(mounted); sp && sp->projectile_attached) {
+        erase_entity(mounted);
+      }
+    }
+    if (const auto special = found->special_projectile; special.valid()) {
+      if (const auto* sp = profile(special); sp && sp->projectile_attached) {
+        erase_entity(special);
+      }
+    }
   }
   if (const auto* value = profile(entity);
       value && value->petal == Petal::cog && value->projectile_source.valid()) {
@@ -139,6 +155,9 @@ bool WorldInstance::erase_entity_impl(core::EntityId entity, bool compact_drops)
     if (value.spawn_area) {
       auto& slot = spawn_slots_.at(*value.spawn_area);
       --slot.population;
+      const auto weight = spawn_slot_weight_tenths(value.rarity);
+      slot.population_weight_tenths =
+          slot.population_weight_tenths > weight ? slot.population_weight_tenths - weight : 0;
       // A newly freed position cancels any failed-placement backoff.
       slot.next_spawn = elapsed_ + slot.area->extra_spawn_delay;
     }

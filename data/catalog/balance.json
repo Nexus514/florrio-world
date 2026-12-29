@@ -59512,7 +59512,7 @@
       "status": "exported",
       "role": "mob",
       "simulation": {
-        "radius": 32.6
+        "radius": 40.0
       },
       "evidence": {
         "source": "reference/52618cae/exports/mobs.jsonl",

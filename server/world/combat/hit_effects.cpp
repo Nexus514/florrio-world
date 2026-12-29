@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace florr::world {
 
@@ -107,7 +108,14 @@ void WorldInstance::HealthPass::provoke_mob(Hit hit, bool digger_attack) {
       brain.behavior->aggro != MobAggro::ally &&
       (brain.behavior->aggro != MobAggro::passive || victim.mob == Mob::moth)) {
     if (world.provoke_target(brain, body.id, provoker) && victim.mob == Mob::moth) {
-      brain.fled = true;
+      const auto* attacker = world.profile(provoker);
+      const bool bulb_equipped =
+          attacker && attacker->kind == EntityKind::player &&
+          world.player_attracts_with_bulb(attacker->owner_life, body.position,
+                                          std::numeric_limits<double>::infinity());
+      if (!bulb_equipped) {
+        brain.fled = true;
+      }
     }
   }
   brain.last_damage_time = world.elapsed_;
@@ -334,8 +342,17 @@ void WorldInstance::HealthPass::commit_damage(Hit hit, double amount, bool digge
     }
   }
   if (victim.kind == EntityKind::mob) {
-    if (victim.rarity >= Rarity::super && applied < 0 && change.owner.valid() &&
-        !victim.owner.valid() && !victim.segment && victim.map_object == MapObjectKind::none) {
+    const auto* attacker_player =
+        change.owner.valid()
+            ? (change.attacker_life.valid() ? world.players_.find_life(change.attacker_life)
+                                            : world.players_.find_account(change.owner))
+            : nullptr;
+    const auto* attacker_flower = attacker_player ? world.profile(attacker_player->body) : nullptr;
+    const bool attacker_undead =
+        attacker_flower && attacker_flower->status.undead(world.elapsed_);
+    if (!attacker_undead && victim.rarity >= Rarity::super && applied < 0 &&
+        change.owner.valid() && !victim.owner.valid() && !victim.segment &&
+        victim.map_object == MapObjectKind::none) {
       world.super_damage_[change.target][world.owner_account(change.owner)] += -applied;
     }
     credit_damage(hit, applied, digger_attack);
@@ -360,7 +377,9 @@ void WorldInstance::HealthPass::credit_damage(Hit hit, double applied, bool digg
                                               bool healing) {
   const auto& change = hit.change;
   if (change.owner.valid()) {
-    const auto* source = world.players_.find_life(change.attacker_life);
+    const auto* source = change.attacker_life.valid()
+                             ? world.players_.find_life(change.attacker_life)
+                             : world.players_.find_account(change.owner);
     const auto* flower_profile = source ? world.profile(source->body) : nullptr;
     if (flower_profile && flower_profile->status.undead(world.elapsed_)) {
       return;

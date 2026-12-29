@@ -184,6 +184,36 @@ void original_npc_spawners_and_authority() {
   world.step(.05);
   check(world.profile(titan) && !world.profile(hostile),
         "Titan removes a hostile mob touching its body and remains invulnerable");
+  w::Loadout clean_loadout{};
+  world.enqueue_loadout(core::AccountId(2), clean_loadout);
+  world.enqueue_join(core::AccountId(2), core::ConnectionId(3));
+  world.step(.05);
+  const auto clean_body = world.players().find_account(core::AccountId(2))->body;
+  world.profile(clean_body)->status.invulnerable_until = 0;
+  world.bodies().find(clean_body)->position = world.bodies().find(titan)->position;
+  world.profile(clean_body)->previous_position = world.bodies().find(titan)->position;
+  world.step(.05);
+  check(world.profile(clean_body)->health > 0,
+        "Titan does not damage an uncorrupted player touching its body");
+
+  w::Loadout corrupt_loadout{};
+  corrupt_loadout[0] = {w::Petal::corruption, w::Rarity::common};
+  world.enqueue_loadout(core::AccountId(3), corrupt_loadout);
+  world.enqueue_join(core::AccountId(3), core::ConnectionId(4));
+  world.step(.05);
+  const auto corrupt_player = *world.players().find_account(core::AccountId(3));
+  const auto corrupt_body = corrupt_player.body;
+  world.profile(corrupt_body)->status.invulnerable_until = 0;
+  const auto corrupt_summon = world.spawn_mob(w::Mob::ant_soldier,
+                                              world.bodies().find(titan)->position, 25, 1000);
+  world.profile(corrupt_summon)->owner = core::AccountId(3);
+  world.profile(corrupt_summon)->owner_life = corrupt_player.life;
+  world.bodies().find(corrupt_body)->position = world.bodies().find(titan)->position;
+  world.profile(corrupt_body)->previous_position = world.bodies().find(titan)->position;
+  world.step(.05);
+  check(world.players().find_account(core::AccountId(3))->phase == florr::sim::PlayerPhase::dead &&
+            !world.profile(corrupt_summon),
+        "Titan kills a player with Corruption equipped and their summons on body contact");
   const auto oracle = world.spawn_npc(w::MapObjectKind::oracle, w::Rarity::common, {1500, 2500});
   auto* oracle_profile = world.profile(oracle);
   oracle_profile->next_action_time = world.elapsed() + 100;
@@ -217,10 +247,10 @@ void titan_equipment_scale() {
     w::Petal kind;
     double radius, orbit, cluster_radius;
   };
-  for (const auto sample : {Case{w::Petal::basic, 450, 1455, 0},
-                            Case{w::Petal::rose, 450, 1390, 0},
-                            Case{w::Petal::stinger, 315, 1455, 425.25},
-                            Case{w::Petal::light, 315, 1455, 0}}) {
+  for (const auto sample : {Case{w::Petal::basic, 10, 1455, 0},
+                            Case{w::Petal::rose, 10, 1390, 0},
+                            Case{w::Petal::stinger, 7, 1455, 9.45},
+                            Case{w::Petal::light, 7, 1455, 0}}) {
     w::WorldInstance world(core::WorldInstanceId(891), fixture(), 2026, catalog());
     const auto titan = spawn_titan_with(world, sample.kind);
     world.profile(titan)->next_action_time = 1000;

@@ -14,6 +14,16 @@ namespace {
 // nor these recordings identifies how long a dropped Uranium or Monstera remains alive.
 constexpr double local_uranium_ground_seconds = 30.0;
 constexpr double local_monstera_ground_seconds = 30.0;
+constexpr double local_drop_momentum_ratio = 0.5;
+
+core::Vec2 flower_drop_momentum(const sim::Body* owner, const EntityProfile* owner_profile,
+                                double dt) {
+  if (dt <= 1e-6 || !owner || !owner_profile) {
+    return {};
+  }
+  return (owner->position - owner_profile->previous_position) *
+         (local_drop_momentum_ratio / dt);
+}
 }  // namespace
 
 void WorldInstance::consume_petal(PetalAction& action, PetalBreakCause cause) {
@@ -82,6 +92,7 @@ void WorldInstance::apply_ability(PetalAction& action) {
       // swapped out, or unequipped; losing it teleports the owner back here.
       value->orbit = false;
       value->orbit_velocity = {};
+      value->knockback = flower_drop_momentum(action.owner, action.owner_profile, action.dt);
       value->previous_position = body->position;
       value->lifetime = 0;
       value->effect_radius = behavior_value.param("radius", 26);
@@ -93,23 +104,16 @@ void WorldInstance::apply_ability(PetalAction& action) {
     case PetalAbility::radiation: {
       action.advance_orbit();
       if (slot.active_seconds + 1e-9 >= slot.activation_seconds) {
-        // LOCAL-FIT: first-life Desert-2 health/distance samples bracket
-        // roughly 740..777 units; see docs/recording/desert2-deployment.md.
-        value->effect_radius = behavior_value.param("radius", 750);
+        value->effect_radius = behavior_value.param("radius", 1500);
         if (player->attack || player->defend) {
-          // Attack throws the native entity radially outward; defend drops it
-          // in place with only its retained orbit inertia.
-          // Unlike Honey, Uranium frees the slot immediately: it can reload
-          // and deploy further copies, and survives removal from the loadout.
+          // Drop straight down in place where it currently is in the orbit,
+          // like Pollen. Unlike Honey, Uranium frees the slot immediately: it
+          // can reload and deploy further copies, and survives removal from
+          // the loadout.
           value->orbit = false;
-          value->knockback = value->orbit_velocity * 1000;
-          if (player->attack) {
-            const auto outward = core::normalized_or(
-                body->position - action.anchor_body->position,
-                {std::cos(slot.phase), std::sin(slot.phase)}, 1e-9);
-            value->knockback += outward * behavior_value.param("launchImpulse", 2200);
-          }
           value->orbit_velocity = {};
+          value->knockback = flower_drop_momentum(action.owner, action.owner_profile, action.dt);
+          value->previous_position = body->position;
           value->lifetime =
               elapsed_ + behavior_value.param("groundLifetime", local_uranium_ground_seconds);
           record(event::GroundPetal{Petal::uranium, value->effect_radius},
@@ -127,17 +131,11 @@ void WorldInstance::apply_ability(PetalAction& action) {
       if (slot.kind == Petal::monstera) {
         if ((player->attack || player->defend) &&
             slot.active_seconds + 1e-9 >= slot.activation_seconds) {
-          // Attack throws Monstera radially outward; defend drops it gently
-          // in place with only retained orbit inertia so healing stays nearby.
+          // Drop in place carrying a portion of the flower's momentum, like
+          // Ankh, Uranium, and Pollen.
           value->orbit = false;
-          value->knockback = value->orbit_velocity * 1000;
-          if (player->attack) {
-            const auto outward = core::normalized_or(
-                body->position - action.anchor_body->position,
-                {std::cos(slot.phase), std::sin(slot.phase)}, 1e-9);
-            value->knockback += outward * behavior_value.param("launchImpulse", 2200);
-          }
           value->orbit_velocity = {};
+          value->knockback = flower_drop_momentum(action.owner, action.owner_profile, action.dt);
           value->previous_position = body->position;
           value->effect_radius = behavior_value.param("radius", 260);
           value->lifetime =
@@ -625,6 +623,7 @@ void WorldInstance::update_contact_petal(PetalAction& action) {
       body->position = action.orbit_target;
       value->orbit = false;
       value->orbit_velocity = {};
+      value->knockback = flower_drop_momentum(action.owner, action.owner_profile, action.dt);
       value->previous_position = body->position;
       value->lifetime = elapsed_ + behavior_value.param("groundLifetime", 5);
       record(event::GroundPetal{Petal::pollen, value->radius},

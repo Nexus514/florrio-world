@@ -159,6 +159,8 @@ class WorldRouter {
                                 std::optional<core::Vec2> position, bool immediate,
                                 bool bypass_hel_lock = false);
   void update_termite_mounds();
+  // LOCAL: worm swallow interior map
+  void update_worms();
   void update_marks();
   void retain_terminal_transfer(const TransferOperation& operation);
   struct TermiteMound {
@@ -175,6 +177,18 @@ class WorldRouter {
     std::map<core::LifeId, core::AccountId> participants;
   };
   TermiteMound* open_termite_mound(world::WorldInstance& source, core::EntityId entrance);
+  struct WormInterior {
+    world::WorldInstance* source{};
+    world::WorldInstance* interior{};
+    core::EntityId worm;
+    core::Vec2 last_position;
+    std::string route;
+    double next_return_at{};
+    bool closed{}, finished{};
+  };
+  WormInterior* open_worm_interior(world::WorldInstance& source, core::EntityId worm);
+  std::shared_ptr<const world::GardenMap> worm_map_;
+  std::map<core::EntityId, WormInterior> worm_interiors_;
   std::map<core::EntityId, double> failed_mound_opens_;
   static std::optional<core::Vec2> safe_point(const world::GardenMap& map, core::Vec2 origin);
   world::WorldInstance& primary_;

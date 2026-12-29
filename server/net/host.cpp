@@ -949,11 +949,12 @@ void Connection::dispatch_request(std::chrono::steady_clock::time_point retry_un
   const bool chat_preferences_route = path == "/world/accounts/chat-preferences";
   const bool preferences_route = path == "/world/accounts/preferences";
   const bool talent_presets_route = path == "/world/accounts/talent-presets";
+  const bool loadouts_route = path == "/world/accounts/loadouts";
   const bool bug_route = florr::net::is_bug_route(target);
   const bool admin_route = florr::net::is_admin_route(target);
   std::unique_lock<std::mutex> admission;
   if ((bug_route || admin_route || chat_preferences_route || preferences_route ||
-       talent_presets_route) &&
+       talent_presets_route || loadouts_route) &&
       method != "GET" && method != "HEAD") {
     // Preserve the previous writer timeout without sleeping on the I/O loop.
     try {
@@ -1003,6 +1004,16 @@ void Connection::dispatch_request(std::chrono::steady_clock::time_point retry_un
       self->respond(result.status, std::move(result.body));
     } catch (const std::exception&) {
       self->respond(503, "{\"error\":\"talent-presets-unavailable\"}");
+    }
+    return;
+  }
+  if (loadouts_route) {
+    try {
+      auto result = florr::net::handle_loadouts_request(
+          method, authorization, type, request.body(), self->host.guests, self->host.sessions);
+      self->respond(result.status, std::move(result.body));
+    } catch (const std::exception&) {
+      self->respond(503, "{\"error\":\"loadouts-unavailable\"}");
     }
     return;
   }

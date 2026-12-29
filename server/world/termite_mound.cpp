@@ -270,4 +270,141 @@ void WorldInstance::complete_termite_mound(core::EntityId mound,
   settle_deaths();
 }
 
+// LOCAL: worm swallow interior map
+bool WorldInstance::populate_worm_interior(Rarity rarity, double worm_health,
+                                           double worm_max_health, double fallback_poison_dps) {
+  if (map_->map_id() != "worm" || store_.size() != 0) {
+    return false;
+  }
+  worm_poison_dps_ = std::max(
+      0.0, rarity_attribute(mob_definition(Mob::worm).rarities[rarity],
+                            "poison_per_second", fallback_poison_dps));
+  worm_synced_health_ = std::max(0.0, worm_health);
+  worm_guts_ids_.clear();
+  worm_guts_last_contributions_.clear();
+  const auto* index = &live_index();
+  const auto& bounds = map_->playable_region();
+  const auto& guts_def = mob_definition(Mob::worm_guts);
+  const auto& guts_rules = guts_def.rarities[rarity];
+  const auto spawn_gut = [&](core::Vec2 point, double radius) {
+    if (guts_rules) {
+      return spawn_mob_with_radius(Mob::worm_guts, rarity, point, radius);
+    }
+    // Mob::worm_guts is name-only in the frozen catalog export (all rarities missing).
+    // Spawn it directly and apply the wiki stats (Super 10935/583, Eternal/Unique 32805/583).
+    const auto gut = spawn_mob(Mob::worm_guts, point, radius, std::max(1.0, worm_max_health));
+    auto& value = profiles_.at(gut);
+    value.rarity = rarity;
+    value.damage = rarity >= Rarity::eternal ? 32805.0 : 10935.0;
+    value.armor = 583.0;
+    return gut;
+  };
+  const auto place = [&](double radius) {
+    for (unsigned attempt = 0; attempt < limits::spawn_random_attempts; ++attempt) {
+      const core::Vec2 point{
+          bounds.min_x + rng_.unit(core::RngStream::ecology) * (bounds.max_x - bounds.min_x),
+          bounds.min_y + rng_.unit(core::RngStream::ecology) * (bounds.max_y - bounds.min_y)};
+      if (position_available(point, radius, {}, index)) {
+        return spawn_gut(point, radius);
+      }
+    }
+    const double stride = map_->tile_size() / limits::termite_grid_stride_divisor;
+    for (double y = bounds.min_y + radius; y < bounds.max_y - radius; y += stride) {
+      for (double x = bounds.min_x + radius; x < bounds.max_x - radius; x += stride) {
+        if (position_available({x, y}, radius, {}, index)) {
+          return spawn_gut(core::Vec2{x, y}, radius);
+        }
+      }
+    }
+    return core::EntityId{};
+  };
+  // Catalog radius for worm_guts is a placeholder (30.0 name-only); halve it to fit the worm interior.
+  const double gut_radius =
+      (guts_rules ? sample_mob_radius(Mob::worm_guts, rarity)
+                  : radius_for_rarity(guts_def.simulation_radius, rarity)) * 0.5;
+  constexpr int gut_count = 3;
+  for (int i = 0; i < gut_count; ++i) {
+    const auto gut = place(gut_radius);
+    if (!gut.valid()) {
+      for (const auto previous : worm_guts_ids_) erase_entity(previous);
+      worm_guts_ids_.clear();
+      return false;
+    }
+    if (auto* value = profile(gut)) {
+      value->max_health = std::max(1.0, worm_max_health);
+      value->health = std::clamp(worm_health, 1.0, value->max_health);
+    }
+    worm_guts_ids_.push_back(gut);
+  }
+  return !worm_guts_ids_.empty();
+}
+
+std::optional<core::Vec2> WorldInstance::worm_interior_landing(core::AccountId account) {
+  const auto& bounds = map_->playable_region();
+  for (unsigned attempt = 0; attempt < limits::transfer_random_attempts; ++attempt) {
+    const core::Vec2 point{
+        bounds.min_x + rng_.unit(core::RngStream::ecology) * (bounds.max_x - bounds.min_x),
+        bounds.min_y + rng_.unit(core::RngStream::ecology) * (bounds.max_y - bounds.min_y)};
+    if (const auto landing = available_transfer_point(account, point)) {
+      return landing;
+    }
+  }
+  return available_transfer_point(account, spawn_point());
+}
+
+double WorldInstance::take_worm_guts_damage(
+    std::map<core::AccountId, double>& contribution_deltas) {
+  double lost = 0.0;
+  for (const auto gut : worm_guts_ids_) {
+    const auto* value = profile(gut);
+    const double current = (value && value->health > 0) ? value->health : 0.0;
+    if (current < worm_synced_health_) {
+      lost += worm_synced_health_ - current;
+    }
+    if (const auto found = contributions_.find(gut); found != contributions_.end()) {
+      auto& prev = worm_guts_last_contributions_[gut];
+      for (const auto& [account, total] : found->second) {
+        const double delta = total - prev[account];
+        if (delta > 0 && account.valid()) {
+          contribution_deltas[account] += delta;
+        }
+        prev[account] = total;
+      }
+    }
+  }
+  return lost;
+}
+
+void WorldInstance::sync_worm_guts_health(double health) {
+  worm_synced_health_ = std::max(0.0, health);
+  for (const auto gut : worm_guts_ids_) {
+    if (auto* value = profile(gut)) {
+      value->health = std::clamp(worm_synced_health_, 0.0, value->max_health);
+    }
+  }
+}
+
+void WorldInstance::apply_worm_guts_damage(
+    core::EntityId worm, double damage,
+    const std::map<core::AccountId, double>& contribution_deltas) {
+  auto* value = profile(worm);
+  if (!value || value->mob != Mob::worm || value->health <= 0) {
+    return;
+  }
+  for (const auto& [account, delta] : contribution_deltas) {
+    if (account.valid() && delta > 0) {
+      contributions_[worm][account] += delta;
+      if (value->rarity >= Rarity::super && !value->owner.valid()) {
+        super_damage_[worm][owner_account(account)] += delta;
+      }
+    }
+  }
+  if (damage > 0) {
+    value->health = std::max(0.0, value->health - damage);
+    if (value->health <= 0) {
+      settle_deaths();
+    }
+  }
+}
+
 }  // namespace florr::world

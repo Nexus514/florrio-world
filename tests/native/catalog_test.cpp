@@ -462,7 +462,7 @@ int main() {
     check(identity.garden && identity.garden->map_id() == "garden", "Garden identity from current index");
     check(identity.runtime_map_sha256.size() == 64 && !identity.garden_path.empty(),
           "compiled map asset is recorded");
-    check(identity.garden && identity.garden->collision_shapes().size() == 3345,
+    check(identity.garden && identity.garden->collision_shapes().size() == 3350,
           "compiled Garden collision is loaded");
     check(identity.garden->source_sha256() ==
               "798fd4992eb4b2889904cc51da754e9f7c573966803e0142c882fa4f9d163184",
@@ -531,7 +531,7 @@ int main() {
           "startup record map digest");
     check(startup.at("map").at("status").as_string() == "compiled",
           "startup record map status");
-    check(startup.at("map").at("collisionPolygons").as_integer() == 3345,
+    check(startup.at("map").at("collisionPolygons").as_integer() == 3350,
           "startup record collision count");
     check(startup.at("coordinateScale").at("tileToSimulation").as_string() == "MEASURED",
           "startup record records the measured coordinate scale");

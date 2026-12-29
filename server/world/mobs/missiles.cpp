@@ -245,7 +245,8 @@ void WorldInstance::initialize_mounted_missile(core::EntityId entity, EntityProf
   const bool scorpion = mob.mob == Mob::scorpion;
   if (brain.mounted_projectile.valid() && !profile(brain.mounted_projectile)) {
     brain.mounted_projectile = {};
-    brain.shot_release_at = 0;
+    // Preserve any active shot windup so destroying the missile still finishes
+    // the firing animation and consumes the normal attack cooldown.
     brain.mounted_projectile_ready =
         elapsed_ + brain.behavior->mechanic("missileReloadDelay", 0.55);
     // Common--Epic Scorpions get one physical tail missile, including when

@@ -3,6 +3,7 @@
 #include "core/clock.hpp"
 #include "core/npc_rules.hpp"
 #include "world/combat_math.hpp"
+#include "world/interactions.hpp"
 #include "world/natural_spawn_rarity.hpp"
 #include "world/rarity_radius.hpp"
 
@@ -240,6 +241,9 @@ void WorldInstance::update_spawn_areas() {
   constexpr double player_spawn_exclusion_radius = 500.0;
   constexpr double player_spawn_exclusion_radius_squared =
       player_spawn_exclusion_radius * player_spawn_exclusion_radius;
+  // Allow slight overlap on spawn (resolved by collisions) while preventing
+  // large-mob zones like Ultra Sewers from stacking/overflowing.
+  constexpr double spawn_overlap_scale = 0.6;
   if (fixture_spawned_) {
     return;
   }
@@ -249,12 +253,13 @@ void WorldInstance::update_spawn_areas() {
   update_hel_daily_sacrifice();
 
   if (std::ranges::none_of(spawn_slots_, [this](const auto& slot) {
-        return slot.population < slot.capacity && slot.next_spawn <= elapsed_;
+        return slot.population_weight_tenths < slot.capacity * spawn_slot_weight_scale &&
+               slot.next_spawn <= elapsed_;
       })) {
     return;
   }
 
-  // LOCAL: player-proximity spawner loading (2.0x view extents)
+  // Only spawn when a player is inside the spawner or sees it in their viewport.
   struct SpawnPlayer {
     core::Vec2 position;
     double luck;
@@ -267,13 +272,15 @@ void WorldInstance::update_spawn_areas() {
     const auto* body = store_.find(player.body);
     if (body && body->alive) {
       const auto stats = player_stats(player.life);
-      const auto load_half =
-          player_view_extents(stats.vision_delta, player.camera_zoom) * 2.00;
+      const auto load_half = player_view_extents(stats.vision_delta, player.camera_zoom);
       alive_players.push_back({body->position, 1 + stats.luck, load_half});
     }
   });
   const auto area_loaded = [&](const MapSpawnArea& area) {
     for (const auto& player : alive_players) {
+      if (area.contains(player.position)) {
+        return true;
+      }
       if (area.bounds.max_x >= player.position.x - player.load_half.x &&
           area.bounds.min_x <= player.position.x + player.load_half.x &&
           area.bounds.max_y >= player.position.y - player.load_half.y &&
@@ -284,8 +291,38 @@ void WorldInstance::update_spawn_areas() {
     return false;
   };
 
+  const auto in_view = [&](core::Vec2 position, double radius) {
+    for (const auto& player : alive_players) {
+      if (position.x + radius >= player.position.x - player.load_half.x &&
+          position.x - radius <= player.position.x + player.load_half.x &&
+          position.y + radius >= player.position.y - player.load_half.y &&
+          position.y - radius <= player.position.y + player.load_half.y) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   // spawn_entity updates the live tree, including every body segment.
   const auto& blockers = live_index();
+  const auto mob_position_available = [&](core::Vec2 position, double radius,
+                                          bool underground_worm) {
+    if (!map_->reachable(position, GardenMap::mob_wall_radius(radius)) ||
+        map_->mob_blocked(position, radius)) {
+      return false;
+    }
+    const double check_radius = radius * spawn_overlap_scale;
+    return !blockers.any(core::aabb_around(position, check_radius + 0.01), [&](std::size_t slot) {
+      const auto* body = store_.find_slot(slot);
+      if (!body || !body->alive) return false;
+      const auto* other = profile(body->id);
+      return other && InteractionRules::blocks_placement(*other) &&
+             mob_underground(body->id) == underground_worm &&
+             (!underground_worm || other->mob == Mob::worm) &&
+             core::overlaps(position, check_radius, body->position,
+                            other->radius * spawn_overlap_scale);
+    });
+  };
   const auto existing_npcs = npc_ids_.size();
   auto population = std::size_t{};
   for (const auto& slot : spawn_slots_) {
@@ -295,12 +332,13 @@ void WorldInstance::update_spawn_areas() {
     return area.point_spawn && area.mobs.size() == 1 &&
            area.mobs.front().map_object == MapObjectKind::target_dummy;
   };
-  // LOCAL: per-mob independent respawn cooldowns
+  // LOCAL: per-mob independent respawn cooldowns (despawns do not count as kills)
   struct SpawnPacingState {
     double last_elapsed{};
     std::vector<std::size_t> last_pop;
     std::vector<std::vector<double>> respawn_at;
     std::vector<std::uint64_t> last_success;
+    std::vector<std::uint64_t> last_despawns;
   };
   static std::mutex pacing_mutex;
   static std::unordered_map<const WorldInstance*, SpawnPacingState> pacing_by_world;
@@ -312,6 +350,7 @@ void WorldInstance::update_spawn_areas() {
       stored = {elapsed_,
                 std::vector<std::size_t>(spawn_slots_.size(), 0),
                 std::vector<std::vector<double>>(spawn_slots_.size()),
+                std::vector<std::uint64_t>(spawn_slots_.size(), 0),
                 std::vector<std::uint64_t>(spawn_slots_.size(), 0)};
     } else {
       stored.last_elapsed = elapsed_;
@@ -319,8 +358,8 @@ void WorldInstance::update_spawn_areas() {
     pacing = stored;
   }
   const auto random_respawn_delay = [&](const MapSpawnArea& area) {
-    constexpr double min_delay = 15.0;
-    constexpr double max_delay = 35.0;
+    constexpr double min_delay = 10.0;
+    constexpr double max_delay = 20.0;
     return std::max(area.extra_spawn_delay,
                     min_delay + rng_.unit(core::RngStream::ecology) * (max_delay - min_delay));
   };
@@ -336,33 +375,47 @@ void WorldInstance::update_spawn_areas() {
     if (slot.successful_spawns < pacing.last_success[index]) {
       pacing.last_pop[index] = 0;
       pacing.respawn_at[index].clear();
+      pacing.last_despawns[index] = slot.unloaded_despawns;
     }
     pacing.last_success[index] = slot.successful_spawns;
+    const std::uint64_t despawned_since =
+        slot.unloaded_despawns >= pacing.last_despawns[index]
+            ? slot.unloaded_despawns - pacing.last_despawns[index]
+            : 0;
+    pacing.last_despawns[index] = slot.unloaded_despawns;
     const bool use_cooldowns = !dummy_pass;
-    std::size_t allowed_cap = slot.capacity;
+    const std::size_t cap_tenths = slot.capacity * spawn_slot_weight_scale;
+    std::size_t allowed_cap_tenths = cap_tenths;
     if (use_cooldowns) {
       auto& pending = pacing.respawn_at[index];
       if (slot.population < pacing.last_pop[index]) {
         const std::size_t lost = pacing.last_pop[index] - slot.population;
-        for (std::size_t k = 0; k < lost; ++k) {
+        // Despawning mobs do not count as kills, so reloading refills immediately.
+        const std::size_t killed =
+            lost > despawned_since ? lost - static_cast<std::size_t>(despawned_since) : 0;
+        for (std::size_t k = 0; k < killed; ++k) {
           pending.push_back(elapsed_ + random_respawn_delay(area));
         }
       }
       pacing.last_pop[index] = slot.population;
       std::erase_if(pending, [&](double ready_at) { return ready_at <= elapsed_; });
-      const std::size_t missing =
-          slot.capacity > slot.population ? slot.capacity - slot.population : 0;
-      if (pending.size() > missing) {
+      const std::size_t missing_slots =
+          cap_tenths > slot.population_weight_tenths
+              ? (cap_tenths - slot.population_weight_tenths + spawn_slot_weight_scale - 1) /
+                    spawn_slot_weight_scale
+              : 0;
+      if (pending.size() > missing_slots) {
         std::sort(pending.begin(), pending.end());
-        pending.resize(missing);
+        pending.resize(missing_slots);
       }
-      allowed_cap = slot.capacity > pending.size() ? slot.capacity - pending.size() : 0;
+      const std::size_t reserved_tenths = pending.size() * spawn_slot_weight_scale;
+      allowed_cap_tenths = cap_tenths > reserved_tenths ? cap_tenths - reserved_tenths : 0;
       if (alive_players.empty() || !area_loaded(area)) {
         slot.next_spawn =
             pending.empty() ? 0.0 : *std::min_element(pending.begin(), pending.end());
         continue;
       }
-      if (slot.population >= allowed_cap) {
+      if (slot.population_weight_tenths >= allowed_cap_tenths) {
         if (!pending.empty()) {
           slot.next_spawn = *std::min_element(pending.begin(), pending.end());
         }
@@ -371,7 +424,7 @@ void WorldInstance::update_spawn_areas() {
       if (slot.next_spawn > elapsed_) {
         continue;
       }
-    } else if (slot.population >= slot.capacity || slot.next_spawn > elapsed_) {
+    } else if (slot.population_weight_tenths >= cap_tenths || slot.next_spawn > elapsed_) {
       continue;
     }
     // Back off failed probes. Successful refills sleep until the next pending cooldown.
@@ -384,7 +437,8 @@ void WorldInstance::update_spawn_areas() {
       continue;
     }
 
-    while (slot.population < allowed_cap && population < maximum_ecology_mobs &&
+    while (slot.population_weight_tenths < allowed_cap_tenths &&
+           population < maximum_ecology_mobs &&
            store_.size() < maximum_entities - maximum_drops) {
       double roll = rng_.unit(core::RngStream::ecology) * total;
       const auto choice = std::ranges::find_if(area.mobs, [&roll](const auto& mob) {
@@ -461,22 +515,30 @@ void WorldInstance::update_spawn_areas() {
         const Rarity effective_rarity =
             (*selected_rarity == Rarity::ultra && ultra_to_super_roll) ? Rarity::super
                                                                        : *selected_rarity;
-        const bool area_allows_eternal = natural_spawn_area_allows_eternal(area);
-        const bool has_eternal_data = definition &&
-            definition->rarities[Rarity::eternal].has_value();
-        const bool roll_for_eternal = effective_rarity == Rarity::super &&
-            has_eternal_data && area_allows_eternal;
+        const bool has_eternal_data = false;
+        const bool area_allows_eternal = false;
         const auto spawn_rarity = resolve_natural_spawn_rarity(
-            effective_rarity, has_eternal_data, area_allows_eternal,
-            roll_for_eternal ? rng_.unit(core::RngStream::ecology) : 1.0);
+            effective_rarity, has_eternal_data, area_allows_eternal, 1.0);
         const auto rarity = spawn_rarity.rarity;
         const double radius = definition
                                   ? sample_mob_radius(choice->kind, rarity)
                                   : map_object_radius_for_rarity(choice->map_object, rarity);
-        if (!area.contains(position) ||
-            (special ? !map_->reachable(position, std::min(25.0, radius))
-                     : !position_available(position, radius, {}, &blockers,
-                                           choice->kind == Mob::worm))) {
+        if (!area.contains(position)) {
+          continue;
+        }
+        // Only allow lenient overlap when the spawn point is in a player's view
+        // (so collisions resolve immediately); off-screen spawns stay non-overlapping
+        // to avoid frozen stacks exploding when a player arrives.
+        const bool placement_ok =
+            definition
+                ? (in_view(position, radius)
+                       ? mob_position_available(position, radius, choice->kind == Mob::worm)
+                       : position_available(position, radius, {}, &blockers,
+                                            choice->kind == Mob::worm))
+                : (special ? map_->reachable(position, std::min(25.0, radius))
+                           : position_available(position, radius, {}, &blockers,
+                                                choice->kind == Mob::worm));
+        if (!placement_ok) {
           continue;
         }
         core::EntityId entity;
@@ -512,6 +574,7 @@ void WorldInstance::update_spawn_areas() {
         auto& value = profiles_.at(entity);
         value.spawn_area = index;
         ++slot.population;
+        slot.population_weight_tenths += spawn_slot_weight_tenths(rarity);
         ++slot.successful_spawns;
         if (rarity >= Rarity::ultra) {
           ++slot.rare_spawns;
@@ -538,12 +601,12 @@ void WorldInstance::update_spawn_areas() {
     pacing.last_pop[index] = slot.population;
     if (use_cooldowns) {
       const auto& pending = pacing.respawn_at[index];
-      if (!pending.empty() && slot.population >= allowed_cap) {
+      if (!pending.empty() && slot.population_weight_tenths >= allowed_cap_tenths) {
         slot.next_spawn = *std::min_element(pending.begin(), pending.end());
-      } else if (slot.population >= slot.capacity) {
+      } else if (slot.population_weight_tenths >= cap_tenths) {
         slot.next_spawn = elapsed_ + area.extra_spawn_delay;
       }
-    } else if (slot.population >= slot.capacity) {
+    } else if (slot.population_weight_tenths >= cap_tenths) {
       slot.next_spawn = elapsed_ + area.extra_spawn_delay;
     }
     }
@@ -714,13 +777,23 @@ void WorldInstance::update_npcs(double dt) {
     body->facing = core::normalized_or(heading, body->facing, 1e-9);
     refresh_entity_query(entity);
     if (value->map_object == MapObjectKind::titan) {
+      const InteractionRules interactions(*this);
       const double radius = value->radius;
       std::vector<std::size_t> contacts;
       targets.query(core::aabb_around(body->position, radius + targets.maximum_radius()), contacts);
       for (const auto candidate : contacts) {
         const auto* target = store_.find_slot(candidate);
         const auto* profile_value = target ? profile(target->id) : nullptr;
-        if (target && target->alive && profile_value && is_hostile_mob_body(*profile_value)) {
+        const bool hostile_mob = profile_value && is_hostile_mob_body(*profile_value);
+        const bool corrupted_player =
+            profile_value && profile_value->kind == EntityKind::player &&
+            profile_value->status.burrow_until <= elapsed_ &&
+            interactions.corrupted(target->life);
+        const bool corrupted_summon =
+            profile_value && profile_value->kind == EntityKind::mob &&
+            profile_value->owner_life.valid() &&
+            interactions.corrupted(profile_value->owner_life);
+        if (target && target->alive && (hostile_mob || corrupted_player || corrupted_summon)) {
           if (core::overlaps(body->position, radius, target->position, profile_value->radius)) {
             DamageEvent hit;
             hit.target = target->id;
@@ -796,7 +869,7 @@ WorldInstance::AdminSpawnBatch WorldInstance::spawn_mobs_at_tracked(
     throw std::invalid_argument("Invalid administrative spawn");
   }
   const auto& definition = mob_definition(kind);
-  if (!definition.rarities[rarity] || definition.role == MobRole::segment) {
+  if (definition.role == MobRole::segment) {
     throw std::invalid_argument("Unavailable administrative mob");
   }
   const double clearance = radius_for_rarity(definition.simulation_radius_max, rarity);
@@ -855,6 +928,10 @@ std::size_t WorldInstance::despawn_mobs(std::span<const core::EntityId> heads) {
   }
   interest_index_state_ = InterestIndex::unavailable;
   for (const auto entity : targets) {
+    if (const auto* value = profile(entity); value && value->spawn_area &&
+        *value->spawn_area < spawn_slots_.size()) {
+      ++spawn_slots_[*value->spawn_area].unloaded_despawns;
+    }
     erase_entity(entity);
   }
   return removed_heads;
@@ -910,12 +987,25 @@ std::size_t WorldInstance::clear_drops(bool include_map_pickups) {
   return targets.size();
 }
 
+namespace {
+const MobRarityRules& fallback_mob_rarity(const MobDefinition& definition, Rarity rarity) {
+  if (definition.rarities[rarity]) return *definition.rarities[rarity];
+  const auto target = client_rarity(rarity);
+  for (std::uint32_t step = target; step > 0; --step) {
+    const auto candidate = rarity_from_client(step - 1);
+    if (candidate && definition.rarities[*candidate]) return *definition.rarities[*candidate];
+  }
+  for (std::uint32_t step = target + 1; step < rarity_count; ++step) {
+    const auto candidate = rarity_from_client(step);
+    if (candidate && definition.rarities[*candidate]) return *definition.rarities[*candidate];
+  }
+  static const MobRarityRules empty{};
+  return empty;
+}
+}  // namespace
+
 double WorldInstance::sample_mob_radius(Mob kind, Rarity rarity, double scale) {
   const auto& definition = mob_definition(kind);
-  if (!definition.rarities[rarity]) {
-    throw std::invalid_argument("Mob rarity is not present in the catalog: " +
-                                std::string(mob_sid(kind)));
-  }
   const double common_radius =
       definition.simulation_radius_min == definition.simulation_radius_max
           ? definition.simulation_radius
@@ -927,11 +1017,7 @@ double WorldInstance::sample_mob_radius(Mob kind, Rarity rarity, double scale) {
 core::EntityId WorldInstance::spawn_mob_with_radius(Mob kind, Rarity rarity, core::Vec2 position,
                                                     double radius) {
   const auto& definition = mob_definition(kind);
-  if (!definition.rarities[rarity]) {
-    throw std::invalid_argument("Mob rarity is not present in the catalog: " +
-                                std::string(mob_sid(kind)));
-  }
-  const auto& rules = *definition.rarities[rarity];
+  const auto& rules = fallback_mob_rarity(definition, rarity);
   const double health = rules.health.value_or(1.0);
   const auto entity = spawn_mob(kind, position, radius, health);
   auto& value = profiles_.at(entity);
@@ -953,8 +1039,8 @@ core::EntityId WorldInstance::spawn_mob_with_radius(Mob kind, Rarity rarity, cor
     value.status.shield = value.status.shield_max = health;
   }
   const auto& behavior_value = catalog_->mob_behavior(kind);
-  // LOCAL: Rift 10-minute mob despawn
-  if (catalog_->rift_mode() && value.map_object == MapObjectKind::none &&
+  // Ultra- wild mobs despawn after 10 continuous minutes unloaded. Super+ never despawn.
+  if (rarity < Rarity::super && value.map_object == MapObjectKind::none &&
       kind != Mob::termite_mound && kind != Mob::fire_ant_burrow &&
       kind != Mob::ant_hole && kind != Mob::worm_guts &&
       behavior_value.aggro != MobAggro::npc && behavior_value.aggro != MobAggro::object &&
@@ -969,8 +1055,7 @@ core::EntityId WorldInstance::spawn_mob_with_radius(Mob kind, Rarity rarity, cor
       value.evasion = std::clamp(behavior_value.mechanic("evasion", 0.9), 0.0, 1.0);
     }
     value.invisible = behavior_value.defends(MobDefenseKind::invisible);
-    const bool poison_contact = behavior_value.ability(MobAbilityKind::poison_contact) != nullptr ||
-                                behavior_value.ability(MobAbilityKind::poison_aura) != nullptr;
+    const bool poison_contact = behavior_value.ability(MobAbilityKind::poison_contact) != nullptr;
     if (poison_contact) {
       double per_second = 0;
       if (const auto found = rules.attributes.find("poison_per_second");

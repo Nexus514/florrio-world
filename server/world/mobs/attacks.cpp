@@ -162,17 +162,22 @@ bool WorldInstance::MobAttack::shooter_special() {
           const auto* value = world.profile(child);
           return !value || value->health <= 0;
         });
-        // LOCAL: hornet summon cap 6
         const std::size_t max_summons =
-            mob.mob == Mob::hornet
-                ? 6
-                : static_cast<std::size_t>(behavior.mechanic("maxSummons", 2));
+            static_cast<std::size_t>(std::max(0.0, behavior.mechanic("maxSummons", 7)));
         if (brain.summons.size() < max_summons) {
+          const double windup = behavior.mechanic("summonWindupSeconds", 2.0);
+          constexpr double burst_seconds = 1.0;
+          const std::size_t missing = max_summons - brain.summons.size();
+          brain.summon_remaining = static_cast<int>(missing);
+          brain.summon_interval =
+              max_summons > 1 ? burst_seconds / static_cast<double>(max_summons - 1) : 0.0;
           brain.shooter_special = ShooterSpecial::summon;
-          brain.special_started = world.elapsed_ + behavior.mechanic("summonWindupSeconds", .8);
-          brain.special_until = brain.special_started;
-          world.record(event::MobSummonWindup{behavior.mechanic("summonWindupSeconds", .8)},
-                       entity, mob.owner_life, origin);
+          brain.special_started = world.elapsed_ + windup;
+          brain.summon_next_at = brain.special_started;
+          brain.special_until =
+              brain.special_started +
+              brain.summon_interval * static_cast<double>(missing > 0 ? missing - 1 : 0);
+          world.record(event::MobSummonWindup{windup}, entity, mob.owner_life, origin);
         }
       }
     }
@@ -185,6 +190,12 @@ bool WorldInstance::MobAttack::shooter_special() {
   if (world.elapsed_ + 1e-9 < brain.special_started) return true;
   if (brain.shooter_special == ShooterSpecial::summon) {
     world.mob_summon(entity, mob, brain);
+    if (brain.summon_remaining > 0) return true;
+    brain.summon_next_at = 0;
+    brain.summon_interval = 0;
+    if (const auto* summon = behavior.ability(MobAbilityKind::summon)) {
+      brain.summon_timer = world.elapsed_ + std::max(1.0, summon->interval_seconds);
+    }
   } else {
     // Both recordings create one extra, short-mounted lower-rarity missile
     // per simulation tick. The next tick releases that handle from the rear.
@@ -210,6 +221,16 @@ bool WorldInstance::MobAttack::shooter_special() {
         return true;
       }
     }
+  }
+  const ShooterSpecial finished = brain.shooter_special;
+  const double minimum = behavior.mechanic("specialIntervalSeconds", 10);
+  const double maximum = behavior.mechanic("specialIntervalMaxSeconds", 15);
+  const double next_gap =
+      minimum + world.rng_.unit(core::RngStream::ecology) * std::max(0.0, maximum - minimum);
+  if (finished == ShooterSpecial::spin) {
+    brain.summon_timer = std::max(brain.summon_timer, world.elapsed_ + next_gap);
+  } else if (finished == ShooterSpecial::summon) {
+    brain.special_cooldown = std::max(brain.special_cooldown, world.elapsed_ + next_gap);
   }
   brain.shooter_special = ShooterSpecial::none;
   brain.special_until = 0;
@@ -401,16 +422,37 @@ void WorldInstance::MobAttack::fire_missiles(const MobAbility& ability, double r
   }
   const bool hel_wasp = mob.mob == Mob::wasp_hel;
   const bool mounted = rear_shooter || hel_wasp || mob.mob == Mob::scorpion;
-  if (mounted && (hel_wasp ? std::ranges::none_of(brain.shotgun_projectiles,
-                                  [&](auto shot) { return world.profile(shot) != nullptr; })
-                          : !world.profile(brain.mounted_projectile))) {
-    brain.shot_release_at = 0;
+  const double windup = mounted ? behavior.mechanic("missileWindupSeconds", hel_wasp ? 0 : .3) : 0;
+  const auto shot_interval = [&]() {
+    double interval =
+        ability.interval_seconds > 0 ? ability.interval_seconds : default_attack_interval;
+    if (mounted) {
+      if (mob.mob != Mob::scorpion && mob.rarity >= Rarity::legendary) {
+        interval *= behavior.mechanic("fastFireIntervalScale", 0.65);
+      }
+      static constexpr std::array<MobParameters::Key, rarity_count> interval_keys{
+          "missileIntervalRarity0", "missileIntervalRarity1", "missileIntervalRarity2",
+          "missileIntervalRarity3", "missileIntervalRarity4", "missileIntervalRarity5",
+          "missileIntervalRarity6", "missileIntervalRarity7", "missileIntervalRarity8",
+          "missileIntervalRarity9"};
+      interval = behavior.mechanic(interval_keys.at(client_rarity(mob.rarity)), interval);
+    }
+    return interval;
+  };
+  const bool has_mounted =
+      hel_wasp ? std::ranges::any_of(brain.shotgun_projectiles,
+                                     [&](auto shot) { return world.profile(shot) != nullptr; })
+               : world.profile(brain.mounted_projectile) != nullptr;
+  if (mounted && !has_mounted) {
+    if (winding_up) {
+      brain.shot_release_at = 0;
+      brain.attack_timer = world.elapsed_ + std::max(0.0, shot_interval() - windup);
+    }
     return;
   }
   if (mounted) {
     world.store_.find(entity)->facing = rear_shooter ? aim * -1 : aim;
   }
-  const double windup = mounted ? behavior.mechanic("missileWindupSeconds", hel_wasp ? 0 : .3) : 0;
   if (!winding_up && windup > 0) {
     brain.shot_direction = aim;
     brain.shot_release_at = world.elapsed_ + windup;
@@ -429,23 +471,10 @@ void WorldInstance::MobAttack::fire_missiles(const MobAbility& ability, double r
     brain.mounted_projectile = {};
     brain.mounted_projectile_ready = world.elapsed_ + behavior.mechanic("missileReloadDelay", 0.55);
     ++brain.fired_projectiles;
-  }
-  double interval =
-      ability.interval_seconds > 0 ? ability.interval_seconds : default_attack_interval;
-  if (mounted) {
     recoil(aim);
-    if (mob.mob != Mob::scorpion && mob.rarity >= Rarity::legendary) {
-      interval *= behavior.mechanic("fastFireIntervalScale", 0.65);
-    }
-    static constexpr std::array<MobParameters::Key, rarity_count> interval_keys{
-        "missileIntervalRarity0", "missileIntervalRarity1", "missileIntervalRarity2",
-        "missileIntervalRarity3", "missileIntervalRarity4", "missileIntervalRarity5",
-        "missileIntervalRarity6", "missileIntervalRarity7", "missileIntervalRarity8",
-        "missileIntervalRarity9"};
-    interval = behavior.mechanic(interval_keys.at(client_rarity(mob.rarity)), interval);
   }
   // Per-rarity recording fits describe release-to-release periods.
-  brain.attack_timer = world.elapsed_ + std::max(0.0, interval - windup);
+  brain.attack_timer = world.elapsed_ + std::max(0.0, shot_interval() - windup);
 }
 
 void WorldInstance::MobAttack::recoil(core::Vec2 aim, double impulse) {
@@ -809,7 +838,10 @@ void WorldInstance::MobAttack::psionic(const MobAbility& ability) {
 }
 
 void WorldInstance::MobAttack::swallow(const MobAbility& ability) {
-  if (mob.mob == Mob::worm && brain.underground) {
+  // LOCAL: worm swallow interior map
+  // Super+ Worms swallow on surfacing (in movement.cpp) and only poison inside
+  // the Worm interior map, never on the exterior.
+  if (mob.mob == Mob::worm) {
     return;
   }
   const auto* victim = world.profile(target_id);

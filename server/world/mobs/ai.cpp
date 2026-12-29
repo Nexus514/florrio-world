@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace florr::world {
 
@@ -92,15 +93,8 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
   auto& targets = candidates.targets;
   std::vector<core::EntityId> expired_summons;
   for (const auto& [entity, value] : profiles_) {
-    // LOCAL: Rift 10-minute mob despawn
-    const bool rift_wild_expired =
-        catalog_->rift_mode() && !value.owner.valid() &&
-        value.map_object == MapObjectKind::none &&
-        value.mob != Mob::termite_mound && value.mob != Mob::fire_ant_burrow &&
-        value.mob != Mob::ant_hole && value.mob != Mob::worm_guts;
     if (value.kind == EntityKind::mob &&
-        (value.owner.valid() || (value.mob == Mob::tomb && value.health <= 0) ||
-         rift_wild_expired) &&
+        (value.owner.valid() || (value.mob == Mob::tomb && value.health <= 0)) &&
         value.lifetime > 0 &&
         elapsed_ + 1e-9 >= value.lifetime) {
       expired_summons.push_back(entity);
@@ -133,25 +127,47 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
     hatch_ant_egg(egg);
   }
   collect_mob_targets(candidates);
+  // Ultra- wild mobs freeze and only despawn after 10 continuous minutes outside
+  // all players' exact FOV. Super+ mobs never unload or despawn.
+  const auto in_any_fov = [&](core::Vec2 pos, double radius) {
+    const core::Aabb box{pos.x - radius, pos.y - radius, pos.x + radius, pos.y + radius};
+    if (!candidates.lod_grid) {
+      return std::ranges::any_of(candidates.lod_views, [&](const auto& view) {
+        return view.exact_view.intersects(box);
+      });
+    }
+    return candidates.lod_grid->any(box, [&](std::uint32_t index) {
+      return candidates.lod_views[index].exact_view.intersects(box);
+    });
+  };
+  std::vector<core::EntityId> expired_wild;
+  for (auto& [entity, value] : profiles_) {
+    if (value.kind != EntityKind::mob || value.owner.valid() ||
+        value.rarity >= Rarity::super ||
+        value.map_object != MapObjectKind::none ||
+        value.mob == Mob::termite_mound || value.mob == Mob::fire_ant_burrow ||
+        value.mob == Mob::ant_hole || value.mob == Mob::worm_guts ||
+        value.lifetime <= 0) {
+      continue;
+    }
+    const auto* brain = mob_brains_.find(entity);
+    if (brain && brain->leader.valid()) continue;
+    const auto* body = store_.find(entity);
+    if (!body || !body->alive) continue;
+    if (in_any_fov(body->position, value.radius)) {
+      value.lifetime = elapsed_ + 600.0;
+    } else if (elapsed_ + 1e-9 >= value.lifetime) {
+      expired_wild.push_back(entity);
+    }
+  }
+  if (!expired_wild.empty()) {
+    despawn_mobs(expired_wild);
+  }
   // LOCAL: FOV unload/freeze
   // LOCAL: FOV unload Super+ exception
   if (candidates.lod_views.empty() && rare_mob_ids_.empty()) {
     return;
   }
-  const auto in_any_fov = [&](core::Vec2 pos, double radius) {
-    const core::Aabb box{pos.x - radius, pos.y - radius, pos.x + radius, pos.y + radius};
-    if (!candidates.lod_grid) {
-      return std::ranges::any_of(candidates.lod_views, [&](const auto& view) {
-        return !(box.max_x < view.full_rate.min_x || box.min_x > view.full_rate.max_x ||
-                 box.max_y < view.full_rate.min_y || box.min_y > view.full_rate.max_y);
-      });
-    }
-    return candidates.lod_grid->any(box, [&](std::uint32_t index) {
-      const auto& view = candidates.lod_views[index].full_rate;
-      return !(box.max_x < view.min_x || box.min_x > view.max_x ||
-               box.max_y < view.min_y || box.min_y > view.max_y);
-    });
-  };
   candidates.prepare_sight(tasks);
   const auto due = [&](const sim::Body& body) {
     if (const auto* sample = candidates.sample(body)) return sample->due;
@@ -202,7 +218,9 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
       brain.dash_cooldown = elapsed_ + 2.0;
       brain.special_cooldown = elapsed_ + brain.behavior->mechanic("specialIntervalSeconds", 8.0);
       if (mob.rarity >= Rarity::super && has_shooter_specials(mob.mob)) {
-        brain.summon_timer = elapsed_ + 5;
+        const auto* summon = brain.behavior->ability(MobAbilityKind::summon);
+        brain.summon_timer =
+            elapsed_ + (summon && summon->interval_seconds > 0 ? summon->interval_seconds : 15.0);
         const double minimum = brain.behavior->mechanic("specialIntervalSeconds", 10);
         const double maximum = brain.behavior->mechanic("specialIntervalMaxSeconds", 15);
         brain.special_cooldown = elapsed_ + minimum +
@@ -276,14 +294,21 @@ void WorldInstance::update_mobs(double dt, const TickTasks& tasks) {
           mob.health < mob.max_health * value.mechanic("defensiveHealthFraction", .05);
       DamageEvent decay;
       decay.target = entity;
-      decay.amount = -mob.max_health * mob_dt / value.mechanic("lifespanSeconds", 180);
+      decay.amount = -mob.max_health * mob_dt / value.mechanic("lifespanSeconds", 600);
       decay.kind = DamageKind::true_damage;
       decay.cause = DamageCause::digger_decay;
       apply_damage(decay);
     }
     if (mob.mob == Mob::moth && brain.last_damage_time > 0 &&
         elapsed_ - brain.last_damage_time <= mob_dt + 1e-9) {
-      brain.fled = true;
+      const auto* target_profile = brain.target.valid() ? profile(brain.target) : nullptr;
+      const bool bulb_equipped =
+          target_profile && target_profile->kind == EntityKind::player &&
+          player_attracts_with_bulb(target_profile->owner_life, body->position,
+                                    std::numeric_limits<double>::infinity());
+      if (!bulb_equipped) {
+        brain.fled = true;
+      }
     }
     const bool was_defensive = brain.defensive;
     if (mob.mob == Mob::starfish) {

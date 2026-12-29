@@ -50,9 +50,9 @@ inline constexpr unsigned termite_grid_stride_divisor = 8;
 inline constexpr unsigned pyramid_spawn_attempts = 32;
 inline constexpr double spawn_retry_seconds = 4;
 inline constexpr std::size_t interest_grid_width = 48;
-inline constexpr std::uint32_t default_area_per_mob = 1'000'000;
-inline constexpr std::uint32_t garden_area_per_mob = 1'100'000;
-inline constexpr std::uint32_t jungle_area_per_mob = 1'050'000;
-inline constexpr std::uint32_t pyramid_area_per_mob = 700'000;
+inline constexpr std::uint32_t default_area_per_mob = 400'000;
+inline constexpr std::uint32_t garden_area_per_mob = 440'000;
+inline constexpr std::uint32_t jungle_area_per_mob = 420'000;
+inline constexpr std::uint32_t pyramid_area_per_mob = 280'000;
 
 }  // namespace florr::world::limits

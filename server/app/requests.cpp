@@ -53,12 +53,51 @@ std::string name_feedback(const std::string& error) {
 }
 
 bool available_petal(const world::WorldCatalog& catalog, const store::EquipmentEntry& item) {
+  (void)catalog;
   if (!item.type) {
     return true;
   }
   const auto type = world::petal_from_client(item.type);
   const auto rarity = world::rarity_from_client(item.rarity);
-  return type && rarity && catalog.petal(*type).rarities[*rarity];
+  return type && rarity;
+}
+
+bool is_alive_locked_petal(std::uint32_t type) {
+  return type == world::client_petal(world::Petal::corruption) ||
+         type == world::client_petal(world::Petal::splitter);
+}
+
+std::vector<std::size_t> alive_locked_slots(const LogicalSession& state,
+                                            core::AccountId account,
+                                            const wire::Equipment& equipment,
+                                            std::size_t active_slots) {
+  std::vector<std::size_t> locked;
+  if (!state.playing || !state.world) return locked;
+  const auto* player = state.world->players().find_account(account);
+  if (!player || player->phase != sim::PlayerPhase::alive) return locked;
+  if (const auto bandage = state.world->locked_bandage_slot(account)) {
+    locked.push_back(*bandage);
+  }
+  const auto limit = std::min<std::size_t>(active_slots, equipment.size());
+  for (std::size_t s = 0; s < limit; ++s) {
+    if (is_alive_locked_petal(equipment[s].type) &&
+        std::ranges::find(locked, s) == locked.end()) {
+      locked.push_back(s);
+    }
+  }
+  return locked;
+}
+
+std::uint32_t minimum_slots_for_lock(const std::vector<std::size_t>& locked) {
+  std::uint32_t min_slots = 0;
+  for (const auto s : locked) {
+    min_slots = std::max(min_slots, static_cast<std::uint32_t>(s + 1));
+  }
+  return min_slots;
+}
+
+bool slot_is_locked(const std::vector<std::size_t>& locked, std::size_t slot) {
+  return std::ranges::find(locked, slot) != locked.end();
 }
 
 std::optional<world::WorldEntityView> usable_npc(const LogicalSession& state,
@@ -386,6 +425,8 @@ void Session::handle_request(const wire::ClientRequest& request, Feedback& feedb
         state_->playing = true;
         state_->spawn_pending = true;
         state_->control_connection = connection_;
+        // Native client.wasm f2418 command 63 clears the "Collected this run" tree.
+        feedback.send(wire::Writer{}.varuint(63U).bytes);
       }
       break;
     case client_command::continue_after_death:
@@ -504,12 +545,12 @@ void Session::handle_request(const wire::ClientRequest& request, Feedback& feedb
         break;
       }
       const auto key = state_->operation_key(request.sequence);
-      const auto locked = state_->playing && state_->world
-                              ? state_->world->locked_bandage_slot(state_->account)
-                              : std::nullopt;
+      const auto active_slots = sessions_.guests_.equipment_slots(state_->identity);
+      const auto locked_slots =
+          alive_locked_slots(*state_, state_->account, state_->equipment, active_slots);
       const auto outcome = sessions_.guests_.change_talents(
           state_->identity, key, talent, request.command != client_command::refund_talent,
-          locked ? static_cast<std::uint32_t>(*locked + 1) : 0);
+          minimum_slots_for_lock(locked_slots));
       if (outcome.committed) {
         if (state_->world) {
           state_->world->enqueue_talents(state_->account,
@@ -535,7 +576,9 @@ void Session::handle_request(const wire::ClientRequest& request, Feedback& feedb
 void Session::handle_input(const wire::ClientRequest& request) {
   ++state_->input_requests;
   wire::Reader fields(request.payload);
-  const auto buttons = fields.varuint();
+  // Native client admin hotkeys OR bits 28 (Y), 29 (J), and 30 (N) into buttons.
+  constexpr std::uint32_t ignored_admin_input_bits = 0x70000000u;
+  const auto buttons = fields.varuint() & ~ignored_admin_input_bits;
   if (buttons > std::numeric_limits<std::uint8_t>::max()) {
     throw std::runtime_error("Unsupported input button flags");
   }
@@ -746,12 +789,88 @@ void Session::handle_equipment(const wire::ClientRequest& request, Feedback& fee
   } else {
     std::vector<store::EquipmentEntry> items;
     std::optional<std::uint32_t> loadout_index;
+    const auto locked = state_->playing && state_->world
+                            ? state_->world->locked_bandage_slot(state_->account)
+                            : std::nullopt;
+    const auto active_account = state_->active_account();
+    const auto current_slots = state_->is_split()
+                                   ? split_slots_for(*state_, state_->active_split_part)
+                                   : sessions_.guests_.equipment_slots(state_->identity);
+    const auto locked_slots =
+        alive_locked_slots(*state_, active_account, state_->equipment, current_slots);
+    bool valid = true;
     if (request.command == client_command::select_loadout) {
       loadout_index = fields.u8();
+      std::vector<store::EquipmentEntry> requested;
       for (std::uint32_t slot = 0; slot < wire::limits::maximum_loadout_slots; ++slot) {
         const auto item = descriptor(slot);
         if (item.type) {
-          items.push_back(item);
+          requested.push_back(item);
+        }
+      }
+      auto available = owned_inventory_counts(sessions_.guests_, state_->identity);
+      const std::size_t active_slots = current_slots;
+      const std::size_t slot_limit =
+          std::min<std::size_t>(2 * active_slots, wire::limits::maximum_loadout_slots);
+      if (state_->is_split()) {
+        const auto splitter_type = world::client_petal(world::Petal::splitter);
+        const auto active_idx = state_->active_split_part;
+        const auto current_splitter = find_primary_splitter(state_->equipment, active_slots);
+        for (std::size_t p = 0; p < state_->split_parts.size(); ++p) {
+          if (p == active_idx) continue;
+          const auto p_slots = split_slots_for(*state_, p);
+          bool shared_splitter_reserved = false;
+          for (std::size_t s = 0; s < state_->split_parts[p].equipment.size(); ++s) {
+            const auto& eq = state_->split_parts[p].equipment[s];
+            if (!eq.type) continue;
+            if (current_splitter && eq.type == splitter_type &&
+                eq.rarity == current_splitter->second && s < p_slots &&
+                !shared_splitter_reserved) {
+              shared_splitter_reserved = true;
+              continue;
+            }
+            auto& cnt = available[{eq.type, static_cast<int>(eq.rarity)}];
+            if (cnt > 0) --cnt;
+          }
+        }
+      }
+      for (const auto ls : locked_slots) {
+        if (ls < slot_limit && state_->equipment[ls].type) {
+          const auto& eq = state_->equipment[ls];
+          auto& cnt = available[{eq.type, static_cast<int>(eq.rarity)}];
+          if (cnt > 0) --cnt;
+          if (!locked || ls != *locked) {
+            items.push_back({static_cast<std::uint32_t>(ls), eq.type,
+                             static_cast<int>(eq.rarity)});
+          }
+        }
+      }
+      for (const auto& item : requested) {
+        if (item.slot >= slot_limit) continue;
+        if (slot_is_locked(locked_slots, item.slot)) continue;
+        const auto petal_kind = world::petal_from_client(item.type);
+        if (!petal_kind) continue;
+        int chosen_rarity = -1;
+        if (const auto exact_rarity = world::rarity_from_client(item.rarity); exact_rarity) {
+          const auto it = available.find({item.type, item.rarity});
+          if (it != available.end() && it->second > 0) {
+            chosen_rarity = item.rarity;
+          }
+        }
+        if (chosen_rarity < 0) {
+          for (int r = store::limits::maximum_rarity; r >= 0; --r) {
+            const auto rr = world::rarity_from_client(r);
+            if (!rr) continue;
+            const auto it = available.find({item.type, r});
+            if (it != available.end() && it->second > 0) {
+              chosen_rarity = r;
+              break;
+            }
+          }
+        }
+        if (chosen_rarity >= 0) {
+          --available[{item.type, chosen_rarity}];
+          items.push_back({item.slot, item.type, chosen_rarity});
         }
       }
       // Empty saved loadouts still need an explicit empty descriptor.
@@ -765,13 +884,10 @@ void Session::handle_equipment(const wire::ClientRequest& request, Feedback& fee
         const auto other = fields.u8();
         items.push_back(descriptor(other));
       }
+      valid = std::all_of(items.begin(), items.end(), [&](const auto& item) {
+        return available_petal(*sessions_.world_->catalog(), item);
+      });
     }
-    const auto valid = std::all_of(items.begin(), items.end(), [&](const auto& item) {
-      return available_petal(*sessions_.world_->catalog(), item);
-    });
-    const auto locked = state_->playing && state_->world
-                            ? state_->world->locked_bandage_slot(state_->account)
-                            : std::nullopt;
     if (valid && request.command == client_command::select_loadout && loadout_index &&
         *loadout_index < 5 && state_->ui_preferences.auto_switch_talents &&
         (!state_->is_split() || state_->active_split_part == 0)) {
@@ -782,8 +898,7 @@ void Session::handle_equipment(const wire::ClientRequest& request, Feedback& fee
                                              std::nullopt, false);
       }
       const auto switched = sessions_.guests_.apply_talent_preset(
-          state_->identity, *loadout_index,
-          locked ? static_cast<std::uint32_t>(*locked + 1) : 0);
+          state_->identity, *loadout_index, minimum_slots_for_lock(locked_slots));
       if (switched.committed) {
         state_->ui_preferences.active_talent_preset = static_cast<int>(*loadout_index);
         if (state_->world) {
@@ -802,7 +917,16 @@ void Session::handle_equipment(const wire::ClientRequest& request, Feedback& fee
         return;
       }
     } else {
-      if (valid) {
+      if (valid &&
+          std::ranges::any_of(items, [&](const auto& item) {
+            return slot_is_locked(locked_slots, item.slot);
+          })) {
+        outcome.error = locked && std::ranges::any_of(items, [&](const auto& item) {
+                            return item.slot == *locked;
+                          })
+                            ? "bandage-locked"
+                            : "item-locked";
+      } else if (valid) {
         outcome = sessions_.guests_.change_equipment(
             state_->identity, key, equipment_operation(request.command), items, loadout_index,
             locked);
@@ -988,12 +1112,12 @@ bool Session::handle_split_talents(const wire::ClientRequest& request,
   const auto active_idx = state_->active_split_part;
   if (active_idx == 0) {
     const auto key = state_->operation_key(request.sequence);
-    const auto locked = state_->playing && state_->world
-                            ? state_->world->locked_bandage_slot(state_->account)
-                            : std::nullopt;
+    const auto p0_slots = split_slots_for(*state_, 0);
+    const auto p0_locked =
+        alive_locked_slots(*state_, state_->account, state_->split_parts[0].equipment, p0_slots);
     const auto outcome = sessions_.guests_.change_talents(
         state_->identity, key, talent, request.command != client_command::refund_talent,
-        locked ? static_cast<std::uint32_t>(*locked + 1) : 0);
+        minimum_slots_for_lock(p0_locked));
     if (outcome.committed) {
       const auto updated_talents = sessions_.guests_.talents(state_->identity);
       state_->split_parts[0].talents = updated_talents;
@@ -1126,6 +1250,8 @@ bool Session::handle_split_equipment(const wire::ClientRequest& request,
   const auto locked = state_->playing && state_->world
                           ? state_->world->locked_bandage_slot(active_account)
                           : std::nullopt;
+  const auto locked_slots =
+      alive_locked_slots(*state_, active_account, state_->equipment, active_slots);
   wire::Equipment after = state_->equipment;
   std::optional<wire::Equipment::value_type> locked_item;
   if (locked) {
@@ -1134,12 +1260,16 @@ bool Session::handle_split_equipment(const wire::ClientRequest& request,
       return true;
     }
     locked_item = after[*locked];
-    if (!loadout_index && std::ranges::any_of(items, [&](const auto& item) {
-          return item.slot == *locked;
-        })) {
-      feedback.reject("bandage-locked");
-      return true;
-    }
+  }
+  if (!loadout_index && std::ranges::any_of(items, [&](const auto& item) {
+        return slot_is_locked(locked_slots, item.slot);
+      })) {
+    feedback.reject(locked && std::ranges::any_of(items, [&](const auto& item) {
+                        return item.slot == *locked;
+                      })
+                        ? "bandage-locked"
+                        : "item-locked");
+    return true;
   }
   const auto matches = [&](const store::EquipmentEntry& expected) {
     const auto& cur = after[expected.slot];
@@ -1164,19 +1294,20 @@ bool Session::handle_split_equipment(const wire::ClientRequest& request,
     set_slot(items[1].slot, items[0].type, items[0].rarity);
   } else if (op == store::equipment_operation::select_loadout) {
     after = {};
-    const auto owned = owned_inventory_counts(sessions_.guests_, state_->identity);
-    std::int64_t spare = 0;
-    if (locked_item) {
-      after[*locked] = *locked_item;
-      const auto found = owned.find({locked_item->type, static_cast<int>(locked_item->rarity)});
-      spare = (found == owned.end() ? 0 : found->second) - 1;
+    auto owned = owned_inventory_counts(sessions_.guests_, state_->identity);
+    for (const auto ls : locked_slots) {
+      if (ls < active_slots && state_->equipment[ls].type) {
+        after[ls] = state_->equipment[ls];
+        auto& cnt = owned[{after[ls].type, static_cast<int>(after[ls].rarity)}];
+        if (cnt > 0) --cnt;
+      }
     }
     for (const auto& item : items) {
-      if (locked_item && item.slot == *locked) continue;
-      if (locked_item && item.type == locked_item->type &&
-          static_cast<std::uint8_t>(item.rarity) == locked_item->rarity) {
-        if (spare <= 0) continue;
-        --spare;
+      if (slot_is_locked(locked_slots, item.slot)) continue;
+      if (item.type) {
+        auto& cnt = owned[{item.type, item.rarity}];
+        if (cnt <= 0) continue;
+        --cnt;
       }
       set_slot(item.slot, item.type, item.rarity);
     }

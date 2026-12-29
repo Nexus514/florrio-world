@@ -120,6 +120,9 @@ inline std::uint16_t map_resource_kind(std::string_view name) {
   if (name == "sewers") {
     return 17;
   }
+  if (name == "worm") {
+    return 18;
+  }
   if (name == "hel") {
     return 16;
   }

@@ -266,7 +266,9 @@ void WorldInstance::update_npc_equipment(core::EntityId entity, double dt) {
     }
   }
   state->phase = std::fmod(state->phase + state->rotation_speed * dt, tau);
-  const PetalOwnerContext context{*owner, interactions, size_multiplier};
+  const double reach_offset = titan ? std::max(0.0, owner_profile->radius - player_radius) : 0;
+  PetalOwnerContext context{*owner, interactions, size_multiplier};
+  context.reach_offset = reach_offset;
   std::map<core::EntityId, DamageEvent> aura_healing;
   bool uranium{};
   for (std::size_t index = 0; index < equipment.size(); ++index) {
@@ -299,13 +301,12 @@ void WorldInstance::update_npc_equipment(core::EntityId entity, double dt) {
       const double phase = state->phase + slot.phase_offset;
       auto target = orbit_point(owner_profile->previous_position, phase, radius, behavior_value);
       if (cluster) {
-        target += cluster_offset(copy, copies.size(), definition.simulation_radius * size_multiplier);
+        target += cluster_offset(copy, copies.size(), definition.simulation_radius);
       }
       if (!body) {
         const auto petal_radius = gambler
                                       ? gambler_petal_radius(item.kind, definition.simulation_radius)
-                                      : ghost ? definition.simulation_radius
-                                              : definition.simulation_radius * size_multiplier;
+                                      : definition.simulation_radius;
         const bool hostile_npc = gambler || ghost;
         spawn_equipped_petal(slot, item,
                              {target, petal_radius, std::max(1.0, petal_health(*rules, slot.card_suit)),
@@ -338,7 +339,7 @@ void WorldInstance::update_npc_equipment(core::EntityId entity, double dt) {
         const double heal = rarity_attribute(rules, "heal_per_second",
                                              rules->heal_per_second.value_or(
                                                  behavior_value.param("healPerSecond", 0))) * seconds;
-        const double range = behavior_value.param("radius", 260) * size_multiplier;
+        const double range = behavior_value.param("radius", 260) + reach_offset;
         collect_monstera_heals({entity, {}, owner->life, owner->position, range, heal,
                                 interactions, 1, 1, false}, dt, aura_healing);
       }

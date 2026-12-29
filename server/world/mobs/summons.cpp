@@ -38,6 +38,15 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
     if (store_.size() >= maximum_entities) {
       return core::EntityId{};
     }
+    const bool laid_egg = (mob.mob == Mob::ant_queen && kind == Mob::ant_egg) ||
+                          (mob.mob == Mob::fire_ant_queen && kind == Mob::fire_ant_egg);
+    const bool shooter_summon = has_shooter_specials(mob.mob);
+    const bool garbage_fly = mob.mob == Mob::garbage && kind == Mob::fly;
+    const bool exact_position =
+        ant_egg || laid_egg || mob.mob == Mob::ant_hole || mob.mob == Mob::fire_ant_burrow ||
+        mob.mob == Mob::tomb || mob.mob == Mob::beetle_pharaoh;
+    const auto radius =
+        exact_position || shooter_summon || garbage_fly ? sample_mob_radius(kind, rarity) : 0.0;
     const double angle = mob.mob == Mob::beetle_pharaoh || mob.mob == Mob::bush
                              ? rng_.unit(core::RngStream::ecology) * tau
                              : tau * static_cast<double>(ordinal) /
@@ -46,29 +55,24 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
         mob.mob == Mob::fire_ant_burrow
             ? origin + core::Vec2{std::cos(angle), std::sin(angle)} *
                            (std::sqrt(rng_.unit(core::RngStream::ecology)) * brain.home_radius)
-        : ant_egg || mob.mob == Mob::ant_hole || mob.mob == Mob::tomb ? origin
+        : ant_egg || mob.mob == Mob::ant_hole || mob.mob == Mob::tomb || garbage_fly ? origin
         : mob.mob == Mob::beetle_pharaoh
             ? origin + core::Vec2{std::cos(angle), std::sin(angle)} *
                            (std::sqrt(rng_.unit(core::RngStream::ecology)) *
                             brain.behavior->mechanic("summonRadius", 1800))
-        : (mob.mob == Mob::ant_queen && kind == Mob::ant_egg) ||
-                  (mob.mob == Mob::fire_ant_queen && kind == Mob::fire_ant_egg)
-            ? origin - facing * mob.radius
-            : origin + core::Vec2{std::cos(angle), std::sin(angle)} * (mob.radius + 18);
-    // Recorded hole births share the hole's exact centre, even for a full
-    // damage wave. Body overlap is intentional; normal collision resolves it.
-    const bool laid_egg = (mob.mob == Mob::ant_queen && kind == Mob::ant_egg) ||
-                          (mob.mob == Mob::fire_ant_queen && kind == Mob::fire_ant_egg);
-    const bool exact_position =
-        ant_egg || laid_egg || mob.mob == Mob::ant_hole || mob.mob == Mob::fire_ant_burrow ||
-        mob.mob == Mob::tomb || mob.mob == Mob::beetle_pharaoh;
-    const auto radius = exact_position ? sample_mob_radius(kind, rarity) : 0.0;
+        : laid_egg ? origin - facing * mob.radius
+        : shooter_summon ? origin - facing * (mob.radius + radius)
+                         : origin + core::Vec2{std::cos(angle), std::sin(angle)} * (mob.radius + 18);
     if (exact_position && map_->mob_blocked(position, radius)) {
       return core::EntityId{};
     }
-    const auto spawned = exact_position
-                             ? spawn_mob_with_radius(kind, rarity, position, radius)
-                             : spawn_mob_near(kind, rarity, position);
+    const auto spawned =
+        exact_position || ((shooter_summon || garbage_fly) && !map_->mob_blocked(position, radius))
+            ? spawn_mob_with_radius(kind, rarity, position, radius)
+            : spawn_mob_near(kind, rarity,
+                             shooter_summon ? origin - facing * mob.radius
+                             : garbage_fly  ? origin
+                                            : position);
     if (!spawned.valid()) {
       return spawned;
     }
@@ -80,9 +84,9 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
     child_brain.behavior = &catalog_->mob_behavior(kind);
     child_brain.home = origin;
     child_brain.home_radius = mob.radius;
-    if (ant_egg || mob.mob == Mob::ant_hole || mob.mob == Mob::fire_ant_burrow) {
-      // Like a hatchling, the released ant keeps its exact birth transform for
-      // the first snapshot. Mutual ant separation begins on the next tick.
+    if (ant_egg || mob.mob == Mob::ant_hole || mob.mob == Mob::fire_ant_burrow || garbage_fly) {
+      // Like a hatchling, the released ant/fly keeps its exact birth transform for
+      // the first snapshot. Mutual separation begins on the next tick.
       child_brain.hatch_time = elapsed_;
     }
     child_brain.summoner = entity;
@@ -92,8 +96,12 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
     child_brain.trail_timer = elapsed_ + 0.5;
     child_brain.summon_timer = elapsed_ + 1.0;
     if (rarity >= Rarity::super && has_shooter_specials(kind)) {
-      child_brain.summon_timer = elapsed_ + 5;
       const auto& behavior = *child_brain.behavior;
+      const auto* child_summon = behavior.ability(MobAbilityKind::summon);
+      child_brain.summon_timer =
+          elapsed_ +
+          (child_summon && child_summon->interval_seconds > 0 ? child_summon->interval_seconds
+                                                              : 15.0);
       const double minimum = behavior.mechanic("specialIntervalSeconds", 10);
       const double maximum = behavior.mechanic("specialIntervalMaxSeconds", 15);
       child_brain.special_cooldown = elapsed_ + minimum +
@@ -117,6 +125,12 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
     if (mob.mob == Mob::rock) {
       child.knockback = core::Vec2{std::cos(angle), std::sin(angle)} *
                         brain.behavior->mechanic("rockEjectSpeed", 400);
+    }
+    if (shooter_summon) {
+      child.knockback = facing * -250;
+      if (auto* child_body = store_.find(spawned)) {
+        child_body->facing = facing * -1;
+      }
     }
     record(event::MobSummon{kind, entity}, spawned, mob.owner_life, store_.find(spawned)->position);
     return spawned;
@@ -283,42 +297,19 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
   if (mob.mob == Mob::garbage) {
     auto& released = brain.summons_released[Mob::fly];
     const bool dead = mob.health <= 0;
-    const bool super = mob.rarity >= Rarity::super;
-    if (super) {
-      // Fly#Spawning: one Ultra for every newly crossed percent of lost HP;
-      // this lifetime budget is independent of how many offspring remain alive.
-      const double fraction = mob.max_health > 0 ? mob.health / mob.max_health : 1;
-      brain.lowest_health_fraction =
-          std::min(brain.lowest_health_fraction, std::clamp(fraction, 0.0, 1.0));
-      const int due = static_cast<int>(std::floor((1 - brain.lowest_health_fraction) * 100 + 1e-9));
-      while (released < due) {
-        if (!spawn_child(Mob::fly, Rarity::ultra, released, 100).valid()) {
-          break;
-        }
-        ++released;
-      }
-    } else if (!dead && elapsed_ + 1e-9 >= brain.summon_timer) {
+    const int max_total_flies =
+        std::max(0, static_cast<int>(brain.behavior->mechanic("maxTotalFlies", 5)));
+    if (!dead && released < max_total_flies && elapsed_ + 1e-9 >= brain.summon_timer) {
       brain.summon_timer = elapsed_ + brain.behavior->mechanic("flySpawnIntervalSeconds", 10);
-      int alive = 0;
-      for (const auto child_id : brain.summons) {
-        const auto* child = profile(child_id);
-        if (child && child->health > 0 && child->mob == Mob::fly) {
-          ++alive;
-        }
-      }
-      if (alive < brain.behavior->mechanic("maxConcurrentFlies", 3) &&
-          released < brain.behavior->mechanic("maxTotalFlies", 6) &&
-          spawn_child(Mob::fly, mob.rarity, released, 6).valid()) {
+      const Rarity periodic_rarity = mob.rarity >= Rarity::super ? Rarity::ultra : mob.rarity;
+      if (spawn_child(Mob::fly, periodic_rarity, released, max_total_flies).valid()) {
         ++released;
       }
     }
-    // A separate marker prevents a repeated death hook from rerolling. The
-    // ordinary-rarity probability is a documented local choice; only the
-    // Super guarantee is specified by the current wiki.
+    // A separate marker prevents a repeated death hook from rerolling.
     if (dead && !brain.summons_released.contains(Mob::garbage)) {
       brain.summons_released[Mob::garbage] = 1;
-      if (super ||
-          rng_.unit(core::RngStream::ecology) < brain.behavior->mechanic("deathFlyChance", 0.5)) {
+      if (rng_.unit(core::RngStream::ecology) < brain.behavior->mechanic("deathFlyChance", 0.5)) {
         spawn_child(Mob::fly, mob.rarity, 0, 1);
       }
     }
@@ -454,19 +445,20 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
     return summon_options[rng_.uniform_u64(core::RngStream::ecology) % summon_options.size()];
   };
   const auto* summon = pick_summon();
-  if (has_shooter_specials(mob.mob) &&
+  const bool shooter_mother = has_shooter_specials(mob.mob);
+  if (shooter_mother &&
       (brain.shooter_special != ShooterSpecial::summon || elapsed_ + 1e-9 < brain.special_started)) {
     return;
   }
   // A capped mother still waits for the next laying attempt.
-  if (!brain.egg_pending) {
+  if (!brain.egg_pending && !shooter_mother) {
     brain.summon_timer =
         elapsed_ + std::max(1.0, summon->interval_seconds > 0
                                      ? summon->interval_seconds
                                      : brain.behavior->mechanic("summonIntervalSeconds", 2.5));
   }
   Rarity child_rarity = mob.rarity;
-  if (has_shooter_specials(mob.mob) || mob.mob == Mob::bush) {
+  if (shooter_mother || mob.mob == Mob::bush) {
     // Ultra offspring cannot recursively use the Super+ summoning special.
     child_rarity = Rarity::ultra;
   } else if (mob.mob == Mob::ant_queen || mob.mob == Mob::fire_ant_queen) {
@@ -480,13 +472,14 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
   const auto& summon_definition = mob_definition(summon->summon_kind);
   if (!summon_definition.rarities[child_rarity]) {
     // Name-only catalogue entries (status: missing) cannot be instantiated.
+    if (shooter_mother) brain.summon_remaining = 0;
     return;
   }
   const bool is_queen = mob.mob == Mob::ant_queen || mob.mob == Mob::fire_ant_queen;
   const int maximum =
-      is_queen ? std::max(20, static_cast<int>(brain.behavior->mechanic("soldierSummonCap", 20)))
-      : mob.mob == Mob::hornet ? 6
-      : has_shooter_specials(mob.mob) ? static_cast<int>(brain.behavior->mechanic("maxSummons", 2))
+      is_queen ? std::max(1, static_cast<int>(brain.behavior->mechanic("soldierSummonCap", 19)))
+      : shooter_mother
+          ? static_cast<int>(std::max(0.0, brain.behavior->mechanic("maxSummons", 7)))
       : mob.mob == Mob::rock ? static_cast<int>(maximum_entities)
       : summon->maximum > 0
           ? summon->maximum
@@ -508,6 +501,25 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
   }
   if (alive >= maximum) {
     brain.egg_pending = false;
+    if (shooter_mother) brain.summon_remaining = 0;
+    return;
+  }
+  if (shooter_mother) {
+    while (brain.summon_remaining > 0 && alive < maximum &&
+           elapsed_ + 1e-9 >= brain.summon_next_at) {
+      if (!mob_definition(summon->summon_kind).rarities[child_rarity]) {
+        brain.summon_remaining = 0;
+        break;
+      }
+      const auto spawned = spawn_child(summon->summon_kind, child_rarity, 0, 1);
+      if (!spawned.valid()) {
+        brain.summon_remaining = 0;
+        break;
+      }
+      --brain.summon_remaining;
+      ++alive;
+      brain.summon_next_at += brain.summon_interval;
+    }
     return;
   }
   if (is_queen) {
@@ -524,9 +536,7 @@ void WorldInstance::mob_summon(core::EntityId entity, EntityProfile& mob, MobBra
     }
     brain.egg_pending = false;
   }
-  const int count = mob.mob == Mob::hornet
-                        ? maximum
-                        : has_shooter_specials(mob.mob) ? 1 : std::max(1, summon->count);
+  const int count = std::max(1, summon->count);
   for (int index = 0; index < count && alive < maximum; ++index, ++alive) {
     const auto* chosen = index == 0 ? summon : pick_summon();
     if (!mob_definition(chosen->summon_kind).rarities[child_rarity]) {

@@ -161,6 +161,9 @@ void offspring(w::Mob kind, w::Rarity rarity) {
   world->spawn_mob_from_catalog(kind, w::Rarity::ultra, {10000, 13500});
   std::map<core::EntityId, std::set<core::EntityId>> children;
   std::map<core::EntityId, double> warnings;
+  std::map<core::EntityId, double> first_birth;
+  std::map<core::EntityId, double> last_birth;
+  std::map<core::EntityId, unsigned> births_this_wave;
   std::uint64_t sequence{};
   auto living = [&](core::EntityId parent) {
     unsigned result{};
@@ -180,11 +183,27 @@ void offspring(w::Mob kind, w::Rarity rarity) {
         check(world->view(event.entity)->mob_state == 3,
               "summoning uses the native antenna warning and excludes spin warning");
         warnings[event.entity] = world->elapsed();
+        first_birth.erase(event.entity);
+        last_birth.erase(event.entity);
+        births_this_wave[event.entity] = 0;
       } else if (const auto* summon = event.get<w::event::MobSummon>()) {
         const auto parent = summon->summoner;
-        const double delay = world->elapsed() - warnings[parent];
-        check(delay >= .8 - 1e-8 && delay < .85 + 1e-8,
-              "one child is released after the 0.8-second antenna warning");
+        const auto count = ++births_this_wave[parent];
+        if (count == 1) {
+          first_birth[parent] = world->elapsed();
+          const double delay = world->elapsed() - warnings[parent];
+          check(delay >= 2.0 - 1e-8 && delay < 2.05 + 1e-8,
+                "first child is released after the 2.0-second antenna warning");
+        } else {
+          check(world->elapsed() - last_birth[parent] >= 0.1 - 1e-8,
+                "children spawn one by one instead of all on the same tick");
+        }
+        last_birth[parent] = world->elapsed();
+        const auto* mother_body = world->bodies().find(parent);
+        const auto* child_body = world->bodies().find(event.entity);
+        const auto offset = child_body->position - mother_body->position;
+        check(offset.dot(mother_body->facing) < 0,
+              "each summoned child spawns from behind its mother");
         check(world->profile(event.entity)->rarity == w::Rarity::ultra,
               "Super, Eternal and Unique mothers all summon Ultra offspring");
         check(parent == first || parent == second,
@@ -194,31 +213,42 @@ void offspring(w::Mob kind, w::Rarity rarity) {
     }
     sequence = world->event_cursor();
     for (const auto& [parent, ids] : children) {
-      check(living(parent) <= 2, "each parent independently has at most two living immediate children");
+      check(living(parent) <= 7, "each parent independently has at most seven living immediate children");
     }
   };
   for (unsigned i = 0; i < 800; ++i) tick();
-  check(living(first) == 2 && living(second) == 2,
-        "both mothers fill two slots despite unrelated wild mobs");
+  check(living(first) == 7 && living(second) == 7,
+        "both mothers fill seven slots despite unrelated wild mobs");
+  check(last_birth[first] - first_birth[first] >= 0.9 - 1e-8 &&
+            last_birth[first] - first_birth[first] <= 1.1 + 1e-8,
+        "all seven children spawn across roughly one second");
   for (const auto& [parent, ids] : children) {
-    check(children[parent].size() == 2, "capped mothers stop creating children while both survive");
+    check(children[parent].size() == 7, "capped mothers stop creating children while all seven survive");
   }
+  const auto warnings_before_cap = warnings;
+  for (unsigned i = 0; i < 400; ++i) tick();
+  check(warnings[first] == warnings_before_cap.at(first) &&
+            warnings[second] == warnings_before_cap.at(second),
+        "capped mothers do not wiggle antennae or attempt another summon while all seven survive");
   check(children.size() == 2, "only the two original mothers can summon offspring");
-  if (children[first].empty()) return;
-  const auto removed = *children[first].begin();
-  world->erase_entity(removed);
-  for (unsigned i = 0; i < 150; ++i) tick();
-  check(living(first) == 2 && children[first].size() == 3 && children[second].size() == 2,
-        "death frees exactly one slot for a replacement instead of spending a lifetime budget");
+  if (children[first].size() < 3) return;
+  unsigned killed{};
+  for (auto it = children[first].begin(); it != children[first].end() && killed < 3; ++it, ++killed) {
+    world->erase_entity(*it);
+  }
+  for (unsigned i = 0; i < 450; ++i) tick();
+  check(living(first) == 7 && children[first].size() == 10 && births_this_wave[first] == 3 &&
+            children[second].size() == 7,
+        "killing three spawns only three replacements to restore the cap of seven");
   if (kind == w::Mob::wasp && rarity == w::Rarity::super) {
     for (const auto id : children[first]) {
       if (world->profile(id)) { world->erase_entity(id); break; }
     }
-    for (unsigned i = 0; i < 150 && !(world->view(first)->mob_state & 2); ++i) tick();
+    for (unsigned i = 0; i < 400 && !(world->view(first)->mob_state & 2); ++i) tick();
     check(world->view(first)->mob_state == 3, "a freed slot starts another warning");
     const auto count = children[first].size();
     world->erase_entity(first);
-    for (unsigned i = 0; i < 30; ++i) tick();
+    for (unsigned i = 0; i < 60; ++i) tick();
     check(children[first].size() == count, "a mother killed during her warning cannot give birth");
   }
 }
@@ -286,10 +316,53 @@ void recorded_flight() {
   check(world->bodies().find(shot)->facing.dot({std::cos(facing), std::sin(facing)}) > 1 - 1e-8,
         "the lower-rarity curve reproduces the recorded missile facing");
 }
+void broken_missile_finishes_animation() {
+  for (const auto kind : {w::Mob::hornet, w::Mob::wasp, w::Mob::wasp_mecha}) {
+    context = std::string(w::mob_sid(kind)) + " broken missile";
+    auto world = make_world(kind);
+    const auto source = world->spawn_mob_from_catalog(kind, w::Rarity::common, {9600, 10000});
+    freeze(*world, source);
+    std::uint64_t sequence{};
+    double first_windup{};
+    core::Vec2 locked_facing;
+    bool broke{};
+    double second_windup{};
+    for (unsigned i = 0; i < 200; ++i) {
+      world->step(0.05);
+      for (const auto& event : world->events()) {
+        if (event.sequence <= sequence || event.entity != source) continue;
+        if (event.template is<w::event::MobShotWindup>()) {
+          if (first_windup == 0) {
+            first_windup = world->elapsed();
+            locked_facing = world->bodies().find(source)->facing;
+            const auto missile = mounted(*world, source, w::Rarity::common);
+            check(missile.valid(), "mounted missile exists when windup starts");
+            if (missile.valid()) {
+              world->erase_entity(missile);
+              broke = true;
+            }
+          } else if (second_windup == 0) {
+            second_windup = world->elapsed();
+          }
+        }
+      }
+      sequence = world->event_cursor();
+      if (broke && world->elapsed() - first_windup < (kind == w::Mob::wasp ? 0.25 : 0.45)) {
+        check(world->bodies().find(source)->facing.dot(locked_facing) > 1 - 1e-8,
+              "breaking the missile mid-windup keeps the rear-facing shooting animation");
+      }
+      if (second_windup > 0) break;
+    }
+    const double min_period = kind == w::Mob::wasp_mecha ? 3.5 : kind == w::Mob::wasp ? 1.6 : 2.0;
+    check(broke && second_windup - first_windup >= min_period - 0.05 - 1e-8,
+          "destroying the missile does not let the shooter retry earlier than its normal period");
+  }
+}
 }  // namespace
 
 int main() {
   florr::world::WorldInstance::enable_event_diagnostics();
+  broken_missile_finishes_animation();
   for (const auto kind : {w::Mob::hornet, w::Mob::wasp, w::Mob::wasp_mecha}) {
     for (const auto rarity : {w::Rarity::super, w::Rarity::eternal, w::Rarity::unique}) {
       spin(kind, rarity, kind == w::Mob::wasp ? .038 : .03);

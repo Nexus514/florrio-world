@@ -30,56 +30,56 @@ const state = {
   syncedAt: { users: '', performance: '', settings: '', audit: '', ops: '' },
 };
 const errors = {
-  'invalid-token': '当前账号未登录或已失效，请先在同一地址登录游戏。',
-  'admin-required': '当前账号没有管理员权限。',
-  'version-conflict': '数据已发生变化（若玩家正在游玩，可点击「实时合并保存」直接生效，或重新载入后再修改）。',
-  'invalid-request': '输入无效，请检查后重试。',
-  'invalid-profile': '库存包含重复花瓣或无效数量。',
-  'invalid-inventory': '初始花瓣包含重复项或无效数量。',
-  'inventory-overflow': '花瓣数量超出上限（4294967295）。',
-  'empty-update': '没有可应用的变化。',
-  'invalid-level': '等级超出可用范围。',
-  'invalid-stars': 'Stars 须为 0 至 4294967295 之间的整数。',
-  'invalid-daily-login-stars': '每日登录 Stars 须为 0 至 4294967295 之间的整数。',
-  'invalid-shop-settings': '商店各稀有度数量须为 0 至 10 的整数且总和为 10，刷新间隔须为 1 至 4294967295 秒的整数。',
-  'unknown-user': '用户不存在。',
-  'invalid-ban-duration': '封禁时长须为 1 至 4294967295 秒之间的整数。',
-  'admin-unavailable': '管理服务暂时不可用，请重试。',
-  'invalid-notice': '通知须为 1 至 512 字节的有效文本，不能只含空白或包含控制字符。',
-  'invalid-color': '请填写 #RRGGBB 格式的颜色。',
-  'invalid-drop-multiplier': '掉落基础倍率须为至少 1 的整数。',
-  'invalid-super-spawn-cooldown': 'Super 自然生成冷却须为 0 至 4294967295 之间的整数。',
-  'invalid-area-per-mob': '怪物面积基准须为 1 至 4294967295 之间的整数，请检查各地图设置。',
-  'invalid-reward-pool': '奖励花瓣集合包含重复项或无效花瓣。',
-  'invalid-initial-level': '初始等级须为有效范围内的整数。',
-  'invalid-squad-level-limit': '组队等级限制须为有效范围内的整数。',
-  'invalid-forge-cooldown': 'Forge 冷却须为非负整数，最短冷却不能超过最长冷却。',
-  'unknown-map': '该地图不可用，请刷新地图列表。',
-  'invalid-spawn': '请选择有效的怪物、稀有度和数量。',
-  'invalid-spawn-point': '该位置无法容纳所选怪物，请重新选点。',
-  'map-changed': '地图已经重建，请重新载入地图并选点。',
-  'spawn-capacity': '当前地图的怪物数量已达上限。',
-  'no-recipients': '当前范围内没有可发放的目标玩家。',
-  'unknown-audit': '操作记录不存在。',
-  'not-undoable': '该操作不支持撤销。',
-  'already-undone': '该操作已被撤销。',
-  'not-confined': '该玩家当前未被禁足，也不在地狱中。',
-  'invalid-random-count': '随机抽取人数须为 1 至 100000 之间的整数。',
-  'invalid-delay': '倒计时须为 0 至 300 之间的整数秒。',
-  'lifecycle-unavailable': '当前运行模式不支持进程启停控制。',
-  'no-scheduled-action': '当前没有计划中的重启或关服任务。',
-  'cannot-demote-self': '不能撤销自己的管理员权限。',
-  'cannot-kick-self': '不能踢出当前正在操作的自己。',
-  'cannot-delete-self': '不能删除当前正在操作的自己。',
-  'cannot-delete-admin': '不能删除管理员账号，请先撤销管理员权限。',
-  'account-has-audit-logs': '该账号有管理员操作记录，无法删除。',
-  'account-has-bug-rewards': '该账号关联了不可删除的 Bug 奖励记录，无法删除。',
-  'player-offline': '目标玩家当前不在线。',
-  'player-not-playing': '目标玩家尚未进入地图。',
-  'player-not-alive': '目标玩家当前未处于存活状态。',
-  'invalid-destination': '目标坐标无效或位于墙体内部。',
-  'already-shifting': '金字塔正在流沙换图中，请稍候。',
-  'unsupported-map-action': '该地图不支持此操作。',
+  'invalid-token': 'Not signed in or session expired. Sign in to the game at this address first.',
+  'admin-required': 'Administrator privileges required.',
+  'version-conflict': 'Data has changed (if the player is online, click "Live Merge Save" to merge, or reload and retry).',
+  'invalid-request': 'Invalid request. Please check your input.',
+  'invalid-profile': 'Inventory contains duplicate petals or invalid counts.',
+  'invalid-inventory': 'Starter petals contain duplicates or invalid counts.',
+  'inventory-overflow': 'Petal count exceeds maximum (4294967295).',
+  'empty-update': 'No changes to apply.',
+  'invalid-level': 'Level is out of range.',
+  'invalid-stars': 'Stars must be an integer between 0 and 4294967295.',
+  'invalid-daily-login-stars': 'Daily login Stars must be an integer between 0 and 4294967295.',
+  'invalid-shop-settings': 'Shop rarity counts must be integers 0–10 summing to 10; refresh interval must be 1–4294967295s.',
+  'unknown-user': 'User not found.',
+  'invalid-ban-duration': 'Ban duration must be an integer between 1 and 4294967295 seconds.',
+  'admin-unavailable': 'Admin service temporarily unavailable.',
+  'invalid-notice': 'Notice must be 1–512 bytes of valid text without control characters.',
+  'invalid-color': 'Enter a color in #RRGGBB format.',
+  'invalid-drop-multiplier': 'Base drop multiplier must be an integer >= 1.',
+  'invalid-super-spawn-cooldown': 'Super spawn cooldown must be an integer between 0 and 4294967295.',
+  'invalid-area-per-mob': 'Area per mob must be an integer between 1 and 4294967295.',
+  'invalid-reward-pool': 'Reward pool contains duplicates or invalid petals.',
+  'invalid-initial-level': 'Initial level must be within the valid range.',
+  'invalid-squad-level-limit': 'Squad level limit must be within the valid range.',
+  'invalid-forge-cooldown': 'Forge cooldowns must be non-negative integers with min <= max.',
+  'unknown-map': 'Map unavailable. Please refresh the map list.',
+  'invalid-spawn': 'Select a valid mob, rarity, and count.',
+  'invalid-spawn-point': 'Cannot fit selected mob at that position. Pick another point.',
+  'map-changed': 'Map rebuilt. Reload the map and pick a point again.',
+  'spawn-capacity': 'Map mob capacity reached.',
+  'no-recipients': 'No matching recipients in the selected scope.',
+  'unknown-audit': 'Audit entry not found.',
+  'not-undoable': 'This action cannot be undone.',
+  'already-undone': 'This action has already been undone.',
+  'not-confined': 'Player is neither confined nor in Hel.',
+  'invalid-random-count': 'Random count must be an integer between 1 and 100000.',
+  'invalid-delay': 'Delay must be an integer between 0 and 300 seconds.',
+  'lifecycle-unavailable': 'Process lifecycle controls unavailable in this mode.',
+  'no-scheduled-action': 'No scheduled restart or shutdown.',
+  'cannot-demote-self': 'You cannot revoke your own admin privileges.',
+  'cannot-kick-self': 'You cannot kick yourself.',
+  'cannot-delete-self': 'You cannot delete your own account.',
+  'cannot-delete-admin': 'Cannot delete an admin account. Revoke admin privileges first.',
+  'account-has-audit-logs': 'Cannot delete an account with admin audit log records.',
+  'account-has-bug-rewards': 'Cannot delete an account linked to bug reward records.',
+  'player-offline': 'Target player is offline.',
+  'player-not-playing': 'Target player is not in a map.',
+  'player-not-alive': 'Target player is not alive.',
+  'invalid-destination': 'Destination is invalid or inside a wall.',
+  'already-shifting': 'Pyramid is already shifting. Please wait.',
+  'unsupported-map-action': 'This action is not supported on that map.',
 };
 
 /* ==================== THEME & TOAST ==================== */
@@ -127,7 +127,7 @@ function deny(text, retry = false) {
   state.authorized = false;
   $('console').hidden = true;
   $('access').hidden = false;
-  $('access-title').textContent = retry ? '连接失败' : '无法进入管理页';
+  $('access-title').textContent = retry ? 'Connection Failed' : 'Access Denied';
   $('access-message').textContent = text;
   $('login-link').hidden = retry;
   $('retry-access').hidden = !retry;
@@ -151,7 +151,7 @@ async function api(route, options = {}) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const text = errors[result.error] || `请求失败（${response.status}），请重试。`;
+    const text = errors[result.error] || `Request failed (${response.status}). Please retry.`;
     if (response.status === 401 || response.status === 403) deny(text);
     throw new Error(text);
   }
@@ -176,12 +176,12 @@ function activeHel(user) {
 
 function formatRemainingDuration(untilSeconds) {
   const remaining = Math.max(0, Math.ceil(untilSeconds - Date.now() / 1000));
-  if (remaining < 60) return `${remaining} 秒`;
+  if (remaining < 60) return `${remaining}s`;
   const hours = Math.floor(remaining / 3600);
   const minutes = Math.floor((remaining % 3600) / 60);
   const seconds = remaining % 60;
-  if (hours > 0) return `${hours} 小时 ${minutes} 分`;
-  return seconds > 0 ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分钟`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
 }
 
 /* ==================== USERS ROSTER ==================== */
@@ -240,7 +240,7 @@ function renderUsers() {
   if ($('banned-count')) $('banned-count').textContent = bannedTotal;
   if ($('admin-count')) $('admin-count').textContent = adminTotal;
   if ($('users-filter-hel')) {
-    $('users-filter-hel').textContent = helTotal > 0 ? `仅地狱禁足 (${helTotal})` : '仅地狱禁足';
+    $('users-filter-hel').textContent = helTotal > 0 ? `Hel-confined only (${helTotal})` : 'Hel-confined only';
   }
   const badge = $('tab-online-badge');
   if (badge) {
@@ -262,24 +262,24 @@ function renderUsers() {
     const name = cell(row, '');
     const title = document.createElement('span');
     title.className = 'user-name';
-    title.textContent = user.name || '未命名用户';
+    title.textContent = user.name || 'Unnamed User';
     if (user.isAdmin) {
       const mark = document.createElement('span');
       mark.className = 'admin-mark';
-      mark.textContent = '管理员';
+      mark.textContent = 'Admin';
       title.append(mark);
     }
     if (activeBan(user)) {
       const mark = document.createElement('span');
       mark.className = 'ban-mark';
-      mark.textContent = user.ban.permanent ? '永久封禁' : '已封禁';
+      mark.textContent = user.ban.permanent ? 'Perm Ban' : 'Banned';
       title.append(mark);
     }
     if (activeHel(user)) {
       const mark = document.createElement('span');
       mark.className = 'hel-mark';
-      mark.textContent = '地狱禁足';
-      mark.title = `剩余 ${formatRemainingDuration(user.helUntil)}`;
+      mark.textContent = 'Hel Confined';
+      mark.title = `${formatRemainingDuration(user.helUntil)} remaining`;
       title.append(mark);
     }
     const id = document.createElement('span');
@@ -290,9 +290,9 @@ function renderUsers() {
     const status = cell(row, '', user.online ? '' : 'offline');
     const dot = document.createElement('i');
     dot.className = 'dot';
-    status.append(dot, user.online ? '在线' : '离线');
+    status.append(dot, user.online ? 'Online' : 'Offline');
     const map = cell(row, user.map ? mapName(user.map) : '—');
-    if (!user.online && user.map) map.title = '最后所在地图：' + user.map;
+    if (!user.online && user.map) map.title = 'Last map: ' + user.map;
     cell(row, user.guild ? `[${user.guild.tag}] ${user.guild.name}` : '—');
     cell(row, user.level, 'number');
     const actions = document.createElement('div');
@@ -300,8 +300,8 @@ function renderUsers() {
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.disabled = state.saving;
-    edit.textContent = '编辑';
-    edit.setAttribute('aria-label', `编辑 ${user.name || user.id.slice(0, 12)}`);
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit ${user.name || user.id.slice(0, 12)}`);
     edit.addEventListener('click', () => selectUser(user.id));
     actions.append(edit);
     const canDelete = !user.isAdmin && !(state.selfId && user.id === state.selfId);
@@ -309,17 +309,17 @@ function renderUsers() {
     del.type = 'button';
     del.className = 'danger';
     del.disabled = state.saving || !canDelete;
-    del.textContent = '删除';
-    del.title = canDelete ? '永久删除该账号' : '不能删除自己或管理员账号';
-    del.setAttribute('aria-label', `删除 ${user.name || user.id.slice(0, 12)}`);
+    del.textContent = 'Delete';
+    del.title = canDelete ? 'Permanently delete this account' : 'Cannot delete yourself or an admin account';
+    del.setAttribute('aria-label', `Delete ${user.name || user.id.slice(0, 12)}`);
     del.addEventListener('click', () => deleteUserAccount(user));
     actions.append(del);
     cell(row, '').append(actions);
     tbody.append(row);
   }
   $('empty-users').hidden = filtered.length > 0;
-  $('result-count').textContent = `${filtered.length} / ${state.users.length} 位用户`;
-  $('users-page-info').textContent = `第 ${state.usersPage + 1} / ${pages} 页`;
+  $('result-count').textContent = `${filtered.length} / ${state.users.length} users`;
+  $('users-page-info').textContent = `Page ${state.usersPage + 1} / ${pages}`;
   $('users-previous-page').disabled = state.usersPage === 0;
   $('users-next-page').disabled = state.usersPage === pages - 1;
   if (state.user) {
@@ -364,7 +364,7 @@ function setupUserSplitter() {
     divider.setAttribute('aria-valuenow', Math.round((left / available) * 100));
     divider.setAttribute(
       'aria-valuetext',
-      `用户列表 ${Math.round((left / available) * 100)}%，用户存档 ${Math.round(((available - left) / available) * 100)}%`,
+      `User list ${Math.round((left / available) * 100)}%, profile ${Math.round(((available - left) / available) * 100)}%`,
     );
     return left;
   }
@@ -498,7 +498,7 @@ function dirty(kind) {
   const el = $(`${kind}-dirty`);
   if (!el) return;
   const changed = hasDirtyChanges(kind);
-  el.textContent = changed ? '有未保存修改' : '';
+  el.textContent = changed ? 'Unsaved changes' : '';
   if (changed) message(`${kind}-status`, '');
 }
 
@@ -510,7 +510,7 @@ function setUserInventoryOpen(open) {
   if (toggle) {
     toggle.setAttribute('aria-expanded', String(userInventoryOpen));
     const total = state.inventories.user.length;
-    toggle.textContent = userInventoryOpen ? `收起花瓣 (${total})` : `展开花瓣 (${total})`;
+    toggle.textContent = userInventoryOpen ? `Hide Petals (${total})` : `Show Petals (${total})`;
   }
   if (userInventoryOpen) paintInventory('user');
 }
@@ -535,7 +535,7 @@ function paintUserBreakdown(list) {
     btn.style.setProperty('--rarity-color', rarityColors[r]);
     btn.setAttribute('aria-pressed', String(userInventoryOpen && currentFilter === String(r)));
     btn.textContent = `${rarities[r]} ${count}`;
-    btn.title = `展开并筛选 ${rarities[r]} 花瓣`;
+    btn.title = `Show and filter ${rarities[r]} petals`;
     btn.addEventListener('click', () => {
       if ($('user-inventory-rarity')) {
         $('user-inventory-rarity').value =
@@ -577,15 +577,15 @@ function paintInventory(kind) {
     const summary = $('user-inventory-summary');
     if (summary) {
       const uniqueCount = list.filter((item) => item.rarity === 9).length;
-      const shownNote = userInventoryOpen && entries.length !== list.length ? `（当前筛选显示 ${entries.length} 项）` : '';
+      const shownNote = userInventoryOpen && entries.length !== list.length ? ` (showing ${entries.length} filtered)` : '';
       summary.textContent = list.length
-        ? `共 ${list.length} 项花瓣${uniqueCount ? ` · 含 ${uniqueCount} 项永久 Unique 副本` : ''}${shownNote}`
-        : '暂无花瓣（可使用「批量发放」或「+ 添加花瓣」）';
+        ? `${list.length} petal(s)${uniqueCount ? ` · ${uniqueCount} permanent Unique copy(ies)` : ''}${shownNote}`
+        : 'No petals (use "Bulk Grant" or "+ Add Petal")';
     }
     paintUserBreakdown(list);
     const toggle = $('toggle-user-inventory');
     if (toggle) {
-      toggle.textContent = userInventoryOpen ? `收起花瓣 (${list.length})` : `展开花瓣 (${list.length})`;
+      toggle.textContent = userInventoryOpen ? `Hide Petals (${list.length})` : `Show Petals (${list.length})`;
     }
     if (!userInventoryOpen) {
       $('user-inventory').replaceChildren();
@@ -726,8 +726,8 @@ function openItemPicker(kind, index = null) {
     index,
     item: { ...(previous || { type: first.type, rarity: first.rarities[0], count: 1 }) },
   };
-  $('item-dialog-title').textContent = mob ? '选择怪物' : index === null ? '添加花瓣' : '编辑花瓣';
-  $('item-close').setAttribute('aria-label', mob ? '关闭怪物选择' : '关闭花瓣选择');
+  $('item-dialog-title').textContent = mob ? 'Pick Mob' : index === null ? 'Add Petal' : 'Edit Petal';
+  $('item-close').setAttribute('aria-label', mob ? 'Close mob picker' : 'Close petal picker');
   $('item-search').value = '';
   $('item-count').value = picker.item.count;
   $('item-count').disabled = kind === 'settings';
@@ -736,7 +736,7 @@ function openItemPicker(kind, index = null) {
   $('item-count').min = mob || kind === 'broadcast' ? '1' : '0';
   $('item-count').max = mob ? String(spawnEditor.maxCount) : '4294967295';
   $('item-remove').hidden = mob || index === null;
-  $('item-save').textContent = index === null && !mob ? '添加' : '应用';
+  $('item-save').textContent = index === null && !mob ? 'Add' : 'Apply';
   message('item-status', '');
   buildPickerRarities();
   paintPickerCatalog();
@@ -777,7 +777,7 @@ $('item-form').addEventListener('submit', (event) => {
     if (duplicate >= 0 && item.count > 0) {
       const count = picker.kind === 'settings' ? 1 : inventory[duplicate].count + item.count;
       if (count > 4294967295) {
-        message('item-status', '合并后的花瓣数量超出上限。', true);
+        message('item-status', 'Combined petal count exceeds maximum.', true);
         return;
       }
       inventory[duplicate].count = count;
@@ -819,7 +819,7 @@ function updateBulkSummary() {
   const summary = $('bulk-summary');
   const uniqueCallout = $('bulk-unique-callout');
   if (rMin > rMax) {
-    summary.textContent = '最低稀有度不能高于最高稀有度。';
+    summary.textContent = 'Minimum rarity cannot exceed maximum rarity.';
     $('bulk-submit').disabled = true;
     uniqueCallout.hidden = true;
     return;
@@ -831,18 +831,18 @@ function updateBulkSummary() {
       if (clearing || petal.rarities.includes(r)) ++slots;
     }
   }
-  const modeText = clearing ? '清空（设为 0 并同步解除装备）'
-    : mode === 'min' ? `补足至至少 ×${Number.isFinite(count) ? count.toLocaleString('zh-CN') : '?'}`
-      : mode === 'set' ? `直接设为 ×${Number.isFinite(count) ? count.toLocaleString('zh-CN') : '?'}`
-        : `累加 +${Number.isFinite(count) ? count.toLocaleString('zh-CN') : '?'}`;
+  const modeText = clearing ? 'Clear (set to 0 and unequip)'
+    : mode === 'min' ? `Top up to at least ×${Number.isFinite(count) ? count.toLocaleString('en-US') : '?'}`
+      : mode === 'set' ? `Set to ×${Number.isFinite(count) ? count.toLocaleString('en-US') : '?'}`
+        : `Add +${Number.isFinite(count) ? count.toLocaleString('en-US') : '?'}`;
   const extras = [];
-  if ($('bulk-level').value !== '') extras.push(`等级 → ${$('bulk-level').value}`);
+  if ($('bulk-level').value !== '') extras.push(`Level → ${$('bulk-level').value}`);
   if ($('bulk-stars').value !== '') extras.push(`Stars → ${$('bulk-stars').value}`);
-  summary.textContent = `范围：${rarities[rMin]} ～ ${rarities[rMax]}（共 ${slots} 项） · 模式：${modeText}` +
-    (extras.length ? ` · 同时设置：${extras.join('、')}` : '');
+  summary.textContent = `Range: ${rarities[rMin]}–${rarities[rMax]} (${slots} entries) · Mode: ${modeText}` +
+    (extras.length ? ` · Also set: ${extras.join(', ')}` : '');
   uniqueCallout.hidden = clearing || rMax < 9;
   $('bulk-submit').disabled = state.saving || !Number.isInteger(count) || count < 0 || count > 4294967295;
-  $('bulk-submit').textContent = clearing ? '确认清空全部花瓣' : '执行批量发放';
+  $('bulk-submit').textContent = clearing ? 'Confirm Clear All Petals' : 'Execute Bulk Grant';
   $('bulk-submit').classList.toggle('danger', clearing);
   $('bulk-submit').classList.toggle('primary', !clearing);
 }
@@ -850,7 +850,7 @@ function updateBulkSummary() {
 function openBulkGrant() {
   if (!state.user || state.saving) return;
   $('bulk-grant-target').textContent =
-    `目标玩家：${state.user.name || '未命名用户'} (${state.user.id.slice(0, 12)})`;
+    `Target: ${state.user.name || 'Unnamed User'} (${state.user.id.slice(0, 12)})`;
   $('bulk-mode').value = 'min';
   $('bulk-rarity-min').value = '0';
   $('bulk-rarity-max').value = '7';
@@ -860,7 +860,7 @@ function openBulkGrant() {
   $('bulk-stars').value = '';
   message(
     'bulk-status',
-    $('user-dirty').textContent ? '提示：当前编辑区有未保存草稿，批量发放会直接提交到服务端并重新载入该玩家存档。' : '',
+    $('user-dirty').textContent ? 'Note: You have unsaved edits. Bulk grant commits directly to the server and reloads this profile.' : '',
   );
   updateBulkSummary();
   $('bulk-grant-dialog').showModal();
@@ -928,7 +928,7 @@ $('bulk-grant-form')?.addEventListener('submit', async (event) => {
   const count = Number($('bulk-count').value);
   if (rarityMin > rarityMax) return;
   const clearing = mode === 'set' && count === 0;
-  if (clearing && !window.confirm(`确定清空 ${user.name || user.id.slice(0, 12)} 选定稀有度的全部花瓣吗？`)) {
+  if (clearing && !window.confirm(`Clear all petals in the selected rarity range for ${user.name || user.id.slice(0, 12)}?`)) {
     return;
   }
   const useLiveMerge = mode === 'add' || mode === 'min';
@@ -952,8 +952,8 @@ $('bulk-grant-form')?.addEventListener('submit', async (event) => {
         body: JSON.stringify(body),
       });
     } catch (error) {
-      if (!useLiveMerge && String(error.message || '').includes('数据已发生变化') &&
-          window.confirm('该玩家正在游玩导致存档版本已变化，是否忽略版本冲突并直接执行？')) {
+      if (!useLiveMerge && String(error.message || '').includes('Data has changed') &&
+          window.confirm('This player is online and their save version changed. Ignore the conflict and execute anyway?')) {
         result = await api('users/' + user.id + '/bulk-grant', {
           method: 'POST',
           body: JSON.stringify({ ...body, ignoreVersion: true }),
@@ -965,8 +965,8 @@ $('bulk-grant-form')?.addEventListener('submit', async (event) => {
     $('bulk-grant-dialog').close();
     await loadUser(user.id);
     const doneText = clearing
-      ? `已清空 ${result.updated} 项花瓣，在线玩家已同步。`
-      : `已完成批量发放，共更新 ${result.updated} 项，在线玩家已同步。`;
+      ? `Cleared ${result.updated} petal(s). Online player synced.`
+      : `Bulk grant complete (${result.updated} updated). Online player synced.`;
     message('user-status', doneText);
     toast(doneText);
     await refreshUsers();
@@ -988,10 +988,10 @@ function renderBan() {
   const banned = activeBan(state.user);
   $('ban-form')?.classList.toggle('is-banned', Boolean(banned));
   $('ban-current').textContent = !banned
-    ? '当前未封禁'
+    ? 'Not banned'
     : state.user.ban.permanent
-      ? '当前为永久封禁'
-      : '封禁至 ' + new Date(state.user.ban.expiresAt * 1000).toLocaleString('zh-CN', { hour12: false });
+      ? 'Permanently banned'
+      : 'Banned until ' + new Date(state.user.ban.expiresAt * 1000).toLocaleString('en-US', { hour12: false });
   $('unban-user').hidden = !banned;
   const badges = $('editor-badges');
   if (badges && state.user) {
@@ -999,19 +999,19 @@ function renderBan() {
     if (state.user.isAdmin) {
       const m = document.createElement('span');
       m.className = 'admin-mark';
-      m.textContent = '管理员';
+      m.textContent = 'Admin';
       items.push(m);
     }
     if (banned) {
       const m = document.createElement('span');
       m.className = 'ban-mark';
-      m.textContent = state.user.ban.permanent ? '永久封禁' : '已封禁';
+      m.textContent = state.user.ban.permanent ? 'Perm Ban' : 'Banned';
       items.push(m);
     }
     if (activeHel(state.user)) {
       const m = document.createElement('span');
       m.className = 'hel-mark';
-      m.textContent = '地狱禁足';
+      m.textContent = 'Hel Confined';
       items.push(m);
     }
     badges.replaceChildren(...items);
@@ -1027,14 +1027,14 @@ function renderHel() {
   if (panel.hidden) return;
   panel.classList.toggle('is-confined', confined);
   $('hel-current').textContent = confined
-    ? `禁足至 ${new Date(user.helUntil * 1000).toLocaleString('zh-CN', { hour12: false })}（剩余 ${formatRemainingDuration(user.helUntil)}）`
-    : '当前位于地狱（无禁足）';
+    ? `Confined until ${new Date(user.helUntil * 1000).toLocaleString('en-US', { hour12: false })} (${formatRemainingDuration(user.helUntil)} left)`
+    : 'Currently in Hel (no confinement)';
   $('hel-hint').textContent = confined
-    ? '解除禁足会立即清除该玩家的客户端地狱倒计时并解锁地图选择；「送回花园」会同步将在线玩家传送或切回花园（可在操作记录中撤销禁足解除）。'
-    : '该玩家当前位于地狱，但未处于禁足倒计时，可直接将其送回花园。';
+    ? 'Releasing immediately clears the player Hel timer and unlocks map selection; "Send to Garden" also moves them back to Garden (undoable in Audit Log).'
+    : 'This player is in Hel without an active confinement timer and can be sent back to Garden.';
   $('release-hel-only').hidden = !confined;
   $('release-hel-only').disabled = state.saving;
-  $('release-hel-garden').textContent = confined ? '解除禁足并送回花园' : '送回花园';
+  $('release-hel-garden').textContent = confined ? 'Release & Send to Garden' : 'Send to Garden';
   $('release-hel-garden').disabled = state.saving;
 }
 async function releaseHel(moveToGarden) {
@@ -1061,12 +1061,12 @@ async function releaseHel(moveToGarden) {
       version: current.version,
     };
     $('editor-meta').textContent =
-      `${state.user.online ? '在线' : '离线'} · ${state.user.map ? mapName(state.user.map) : '无地图'} · ${state.user.guild?.name || '无公会'}`;
+      `${state.user.online ? 'Online' : 'Offline'} · ${state.user.map ? mapName(state.user.map) : 'No map'} · ${state.user.guild?.name || 'No guild'}`;
     renderBan();
     renderHel();
     const note = moveToGarden
-      ? (result.movedToGarden ? '已解除地狱禁足并将玩家送回花园。' : '已解除地狱禁足并重置目标地图为花园。')
-      : '已解除地狱禁足（保留当前位置）。';
+      ? (result.movedToGarden ? 'Released from Hel confinement and sent to Garden.' : 'Released from Hel confinement and reset target map to Garden.')
+      : 'Released from Hel confinement (kept current location).';
     message($('hel-panel')?.hidden ? 'user-status' : 'hel-status', note);
     toast(note);
     await refreshUsers();
@@ -1118,10 +1118,10 @@ function renderUserOps() {
   const isSelf = Boolean(state.selfId && user.id === state.selfId);
   const online = Boolean(user.online);
   $('user-ops-hint').textContent = isSelf
-    ? '当前账号（自己）'
+    ? 'Current account (you)'
     : online
-      ? `在线 · ${user.map ? mapName(user.map) : '大厅'}`
-      : '离线（仅账号级操作可用）';
+      ? `Online · ${user.map ? mapName(user.map) : 'Lobby'}`
+      : 'Offline (account-level actions only)';
   $('user-op-heal').disabled = state.saving || !online;
   $('user-op-kill').disabled = state.saving || !online;
   $('user-op-kick').disabled = state.saving || !online || isSelf;
@@ -1132,13 +1132,13 @@ function renderUserOps() {
   if (deleteBtn) {
     const canDelete = !user.isAdmin && !isSelf;
     deleteBtn.disabled = state.saving || !canDelete;
-    deleteBtn.title = canDelete ? '永久删除账号及全部存档数据' : '不能删除自己或管理员账号';
+    deleteBtn.title = canDelete ? 'Permanently delete account and all save data' : 'Cannot delete yourself or an admin account';
   }
   const toggleAdmin = $('user-op-toggle-admin');
-  toggleAdmin.textContent = user.isAdmin ? '撤销管理员' : '设为管理员';
+  toggleAdmin.textContent = user.isAdmin ? 'Revoke Admin' : 'Make Admin';
   toggleAdmin.classList.toggle('danger', Boolean(user.isAdmin));
   toggleAdmin.disabled = state.saving || (isSelf && Boolean(user.isAdmin));
-  toggleAdmin.title = isSelf && user.isAdmin ? '不能撤销自己的管理员权限' : '';
+  toggleAdmin.title = isSelf && user.isAdmin ? 'Cannot revoke your own admin privileges' : '';
 }
 
 async function runUserOp(route, options, confirmText, successFormatter) {
@@ -1158,7 +1158,7 @@ async function runUserOp(route, options, confirmText, successFormatter) {
       const refreshed = await api('users/' + user.id);
       state.user = { ...state.user, ...refreshed };
       $('editor-meta').textContent =
-        `${state.user.online ? '在线' : '离线'} · ${state.user.map ? mapName(state.user.map) : '无地图'} · ${state.user.guild?.name || '无公会'}`;
+        `${state.user.online ? 'Online' : 'Offline'} · ${state.user.map ? mapName(state.user.map) : 'No map'} · ${state.user.guild?.name || 'No guild'}`;
       renderBan();
       renderHel();
     }
@@ -1172,26 +1172,26 @@ async function runUserOp(route, options, confirmText, successFormatter) {
 }
 
 $('user-op-heal')?.addEventListener('click', () =>
-  runUserOp('heal', { method: 'POST', body: '{}' }, '', (r) => `已恢复满血 / 复活（#${r.auditId}）。`),
+  runUserOp('heal', { method: 'POST', body: '{}' }, '', (r) => `Healed / revived (#${r.auditId}).`),
 );
 $('user-op-kill')?.addEventListener('click', () =>
   runUserOp(
     'kill',
     { method: 'POST', body: '{}' },
-    `确定强制击杀在线玩家 ${state.user?.name || state.user?.id} 吗？`,
-    (r) => `已击杀该玩家（#${r.auditId}）。`,
+    `Kill online player ${state.user?.name || state.user?.id}?`,
+    (r) => `Killed player (#${r.auditId}).`,
   ),
 );
 $('user-op-kick')?.addEventListener('click', () => {
   const user = state.user;
   if (!user) return;
-  const reason = window.prompt(`踢出在线玩家 ${user.name || user.id} 的原因（可留空）：`, '');
+  const reason = window.prompt(`Reason for kicking ${user.name || user.id} (optional):`, '');
   if (reason === null) return;
   runUserOp(
     'kick',
     { method: 'POST', body: JSON.stringify({ reason: reason.trim() }) },
     '',
-    (r) => `已踢出玩家，断开 ${r.kicked} 个连接（#${r.auditId}）。`,
+    (r) => `Kicked player (${r.kicked} connection(s) closed, #${r.auditId}).`,
   );
 });
 $('user-op-teleport')?.addEventListener('click', () => {
@@ -1201,14 +1201,14 @@ $('user-op-teleport')?.addEventListener('click', () => {
     'teleport',
     { method: 'POST', body: JSON.stringify({ map }) },
     '',
-    (r) => `已传送至 ${mapName(r.map)}（#${r.auditId}）。`,
+    (r) => `Teleported to ${mapName(r.map)} (#${r.auditId}).`,
   );
 });
 // LOCAL: admin delete account
 async function deleteUserAccount(user) {
   if (!user || state.saving) return;
-  const label = `${user.name || '未命名用户'} (${user.id.slice(0, 12)})`;
-  if (!window.confirm(`确定永久删除账号 ${label} 吗？\n\n这会删除该账号的全部花瓣、进度与登录数据，且无法撤销！`)) {
+  const label = `${user.name || 'Unnamed User'} (${user.id.slice(0, 12)})`;
+  if (!window.confirm(`Permanently delete account ${label}?\n\nThis deletes all petals, progress, and login data and CANNOT be undone!`)) {
     return;
   }
   state.saving = true;
@@ -1217,7 +1217,7 @@ async function deleteUserAccount(user) {
   message('user-ops-status', '');
   try {
     const result = await api(`users/${user.id}/delete`, { method: 'POST', body: '{}' });
-    const note = `已删除账号 ${label}（#${result.auditId}）。`;
+    const note = `Deleted account ${label} (#${result.auditId}).`;
     toast(note);
     if (state.user?.id === user.id) {
       ++selection;
@@ -1241,8 +1241,8 @@ $('user-op-reset-talents')?.addEventListener('click', () =>
   runUserOp(
     'reset-talents',
     { method: 'POST', body: '{}' },
-    `确定重置 ${state.user?.name || state.user?.id} 的全部天赋点吗？（支持在操作记录中撤销）`,
-    (r) => `已重置玩家天赋（#${r.auditId}，可在操作记录中撤销）。`,
+    `Reset all talent points for ${state.user?.name || state.user?.id}? (Undoable in Audit Log)`,
+    (r) => `Reset player talents (#${r.auditId}, undoable in Audit Log).`,
   ),
 );
 $('user-op-toggle-admin')?.addEventListener('click', () => {
@@ -1253,9 +1253,9 @@ $('user-op-toggle-admin')?.addEventListener('click', () => {
     'admin',
     { method: 'PATCH', body: JSON.stringify({ isAdmin: nextAdmin }) },
     nextAdmin
-      ? `确定授予 ${user.name || user.id} 管理员权限吗？`
-      : `确定撤销 ${user.name || user.id} 的管理员权限吗？`,
-    (r) => `${r.isAdmin ? '已授予' : '已撤销'}管理员权限（#${r.auditId}）。`,
+      ? `Grant admin privileges to ${user.name || user.id}?`
+      : `Revoke admin privileges from ${user.name || user.id}?`,
+    (r) => `${r.isAdmin ? 'Granted' : 'Revoked'} admin privileges (#${r.auditId}).`,
   );
 });
 function renderForgedUniques(forgedUniques) {
@@ -1272,7 +1272,7 @@ function renderForgedUniques(forgedUniques) {
       const chip = document.createElement('span');
       chip.className = 'forged-chip';
       const remainingMin = Math.max(0, Math.ceil((item.readyAtMs - now) / 60000));
-      chip.textContent = `${def?.name || '#' + item.type}` + (remainingMin > 0 ? ` · 冷却 ${remainingMin}m` : ' · 可被重锻');
+      chip.textContent = `${def?.name || '#' + item.type}` + (remainingMin > 0 ? ` · CD ${remainingMin}m` : ' · Reforgeable');
       return chip;
     }),
   );
@@ -1311,7 +1311,7 @@ async function saveBan(durationSeconds) {
     const current = await api('users/' + user.id);
     state.user = { ...user, banVersion: current.banVersion, ban: current.ban };
     renderBan();
-    const note = durationSeconds === 0 ? '已解除封禁。' : '已封禁，原客户端将显示 BANNED。';
+    const note = durationSeconds === 0 ? 'User unbanned.' : 'User banned. Client will display BANNED.';
     message('ban-status', note);
     toast(note);
     await refreshUsers();
@@ -1341,7 +1341,7 @@ $('unban-user').addEventListener('click', () => saveBan(0));
 
 function selectUser(id) {
   if (state.user && state.user.id !== id && $('user-dirty').textContent) {
-    if (!window.confirm('当前用户有未保存修改，确定切换并放弃未保存的草稿吗？')) return;
+    if (!window.confirm('Current user has unsaved changes. Switch and discard draft?')) return;
   }
   loadUser(id);
 }
@@ -1371,10 +1371,10 @@ async function loadUser(id) {
     renderForgedUniques(user.forgedUniques);
     $('editor-placeholder').hidden = true;
     $('editor-content').hidden = false;
-    $('editor-name').textContent = user.name || '未命名用户';
+    $('editor-name').textContent = user.name || 'Unnamed User';
     $('editor-id').textContent = user.id;
     $('editor-meta').textContent =
-      `${user.online ? '在线' : '离线'} · ${user.map ? mapName(user.map) : '无地图'} · ${user.guild?.name || '无公会'}`;
+      `${user.online ? 'Online' : 'Offline'} · ${user.map ? mapName(user.map) : 'No map'} · ${user.guild?.name || 'No guild'}`;
     $('level').value = user.level;
     $('stars').value = user.stars;
     $('experience').textContent = `${user.experience.toLocaleString()} XP`;
@@ -1395,9 +1395,25 @@ $('copy-editor-id')?.addEventListener('click', async () => {
   if (!state.user) return;
   try {
     await navigator.clipboard.writeText(state.user.id);
-    toast('已复制账号 ID');
+    toast('Copied public account ID');
   } catch {
-    toast('复制失败，请手动选中复制', true);
+    toast('Copy failed; please copy manually', true);
+  }
+});
+$('copy-editor-token')?.addEventListener('click', async () => {
+  const user = state.user;
+  if (!user) return;
+  try {
+    const result = await api('users/' + encodeURIComponent(user.id) + '/token');
+    if (!result?.token) throw new Error('Failed to fetch login token');
+    try {
+      await navigator.clipboard.writeText(result.token);
+      toast('Copied login token (keep private!)');
+    } catch {
+      window.prompt('Copy login token (keep private!):', result.token);
+    }
+  } catch (error) {
+    toast(error.message || 'Failed to fetch login token', true);
   }
 });
 $('set-max-level')?.addEventListener('click', () => {
@@ -1438,8 +1454,8 @@ async function quickGrantUserStars(amount) {
       $('stars').value = String(Math.min(4294967295, Math.max(0, previousDraftStars + delta)));
     }
     const text = result.auditId
-      ? `已向 ${user.name || user.id.slice(0, 12)} 发放 +${amount.toLocaleString('zh-CN')} Stars（当前 ${current.stars.toLocaleString('zh-CN')}，#${result.auditId}），在线玩家已同步。`
-      : '该玩家 Stars 已达上限，未产生变动。';
+      ? `Granted +${amount.toLocaleString('en-US')} Stars to ${user.name || user.id.slice(0, 12)} (now ${current.stars.toLocaleString('en-US')}, #${result.auditId}). Online player synced.`
+      : 'Player is already at max Stars; no change.';
     dirty('user');
     message('user-status', text);
     toast(text);
@@ -1465,7 +1481,7 @@ $('quick-grant-stars-btn')?.addEventListener('click', () => {
   const input = $('quick-grant-stars-input');
   const amount = Number(input?.value);
   if (!Number.isInteger(amount) || amount < 1 || amount > 4294967295) {
-    message('user-status', '请输入 1 至 4294967295 之间的整数 Stars 数量。', true);
+    message('user-status', 'Enter an integer Stars amount between 1 and 4294967295.', true);
     input?.focus();
     return;
   }
@@ -1493,7 +1509,7 @@ function updateOverrideBadge(containerId, badgeId) {
   const badge = $(badgeId);
   if (!container || !badge) return;
   const count = [...container.querySelectorAll('input')].filter((input) => input.value !== '').length;
-  badge.textContent = count > 0 ? `已覆写 ${count} 项` : '';
+  badge.textContent = count > 0 ? `${count} overridden` : '';
 }
 
 function bindOverrideTools(containerId, filterId, clearId, badgeId) {
@@ -1537,7 +1553,7 @@ function renderSpawnAreas(settings) {
     input.min = '1';
     input.max = '4294967295';
     input.step = '1';
-    input.placeholder = '默认';
+    input.placeholder = 'Default';
     input.dataset.map = map;
     input.value = overrides.get(map) ?? '';
     label.append(mapName(map), input);
@@ -1559,7 +1575,7 @@ function renderSuperCooldowns(settings) {
     input.type = 'number';
     input.min = '0';
     input.max = '4294967295';
-    input.placeholder = '默认';
+    input.placeholder = 'Default';
     input.dataset.type = mob.type;
     input.value = overrides.get(mob.type) ?? '';
     label.append(variant ? `${mob.name} (${mob.sid})` : mob.name, input);
@@ -1579,7 +1595,7 @@ function renderUniqueCooldowns(settings) {
     input.min = '0';
     input.max = '4294967295';
     input.step = '1';
-    input.placeholder = '全局动态冷却';
+    input.placeholder = 'Dynamic global';
     input.dataset.type = petal.type;
     input.value = overrides.get(petal.type) ?? '';
     label.append(petal.name, input);
@@ -1596,7 +1612,7 @@ function updateShopCountTotal() {
   const counts = shopCounts();
   const total = counts.reduce((sum, count) => sum + count, 0);
   const valid = counts.every((count) => Number.isInteger(count) && count >= 0 && count <= 10) && total === 10;
-  $('shop-count-total').textContent = '商品数量合计：' + (Number.isFinite(total) ? total : '—') + ' / 10';
+  $('shop-count-total').textContent = 'Total offers: ' + (Number.isFinite(total) ? total : '—') + ' / 10';
   $(shopCountIds[0]).setCustomValidity(valid ? '' : errors['invalid-shop-settings']);
 }
 
@@ -1620,7 +1636,7 @@ async function loadSettings() {
     renderUniqueCooldowns(state.settings);
     renderInventory('settings', state.settings.bugRewardPool);
     $('settings-dirty').textContent = '';
-    state.syncedAt.settings = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    state.syncedAt.settings = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour12: false });
     updateRefresh();
     message('settings-status', '');
     return true;
@@ -1640,7 +1656,7 @@ async function refreshUsers() {
     const result = await api('users');
     state.users = result.users;
     renderUsers();
-    state.syncedAt.users = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    state.syncedAt.users = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour12: false });
     updateBroadcastSummary();
     message('global-status', '');
   } catch (error) {
@@ -1657,11 +1673,11 @@ function updateRefresh() {
   const settings = state.view === 'settings';
   const audit = state.view === 'audit';
   const ops = state.view === 'ops';
-  const label = performance ? '刷新性能数据'
-    : spawn ? '刷新地图'
-      : settings ? '刷新全局设置'
-        : ops ? '刷新运维状态'
-          : audit ? '刷新操作记录' : '刷新用户列表';
+  const label = performance ? 'Refresh performance'
+    : spawn ? 'Refresh map'
+      : settings ? 'Refresh global settings'
+        : ops ? 'Refresh ops status'
+          : audit ? 'Refresh audit log' : 'Refresh user list';
   $('refresh').disabled = performance ? state.performanceLoading
     : spawn ? spawnEditor.loading
       : ops ? state.opsLoading
@@ -1718,7 +1734,7 @@ function drawPerformanceChart() {
     ctx.fillStyle = muted;
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('正在采集性能样本…', w / 2, h / 2);
+    ctx.fillText('Collecting samples…', w / 2, h / 2);
     return;
   }
 
@@ -1783,10 +1799,10 @@ function renderPerformance(data) {
   $('performance-world-threads').textContent = data.worldThreads ?? '—';
   $('performance-worker-threads').textContent = data.worldWorkerThreads ?? '—';
   $('performance-thread-mode').textContent =
-    data.pipeline?.enabled ? '模拟与发布流水线' : data.worldWorkerThreads === 0 ? '主事件线程执行模拟' : '';
+    data.pipeline?.enabled ? 'Sim + publish pipeline' : data.worldWorkerThreads === 0 ? 'Sim on main event thread' : '';
   $('performance-cycle').querySelector('th span').textContent =
-    data.pipeline?.enabled ? '端到端，允许跨轮重叠' : '模拟 + 本轮发布';
-  $('performance-window').textContent = `最近 ${data.windowMs / 1000} 秒`;
+    data.pipeline?.enabled ? 'End-to-end (pipelined)' : 'Sim + publish';
+  $('performance-window').textContent = `Last ${data.windowMs / 1000}s`;
 
   perfHistory.push({
     budgetMs: data.cycle?.budgetMs,
@@ -1812,7 +1828,7 @@ function renderPerformance(data) {
       );
       node.title =
         key === 'overBudgetPercent' && Number.isFinite(summary.overBudgetPercent)
-          ? `${summary.overBudgetSamples} / ${summary.samples} 个样本超预算`
+          ? `${summary.overBudgetSamples} / ${summary.samples} over budget`
           : '';
     }
   };
@@ -1831,27 +1847,27 @@ function renderPerformance(data) {
     renderTiming(row, summary);
     rows.push(row);
   };
-  addPhase('数据库回调', '模拟期间累计', data.databaseCallbacks);
-  addPhase('发布准备', '转图、锻造、档案与输入', data.publishControl);
+  addPhase('DB callbacks', 'During sim', data.databaseCallbacks);
+  addPhase('Publish prep', 'Transfers, forge, profiles, input', data.publishControl);
   addPhase(
-    '发布冻结',
+    'Snapshot freeze',
     data.pipeline?.snapshotOwnedBytesEstimate
-      ? `${data.pipeline.snapshotWorlds} 张地图共享，${
+      ? `${data.pipeline.snapshotWorlds} shared world(s), ${
           Number.isFinite(data.pipeline.snapshotEntities)
-            ? data.pipeline.snapshotEntities.toLocaleString('zh-CN') + ' 个实体，'
+            ? data.pipeline.snapshotEntities.toLocaleString('en-US') + ' entities, '
             : ''
-        }约 ${metric(data.pipeline.snapshotOwnedBytesEstimate / 1048576, ' MiB')}`
-      : '每次发布耗时',
+        }~${metric(data.pipeline.snapshotOwnedBytesEstimate / 1048576, ' MiB')}`
+      : 'Per publish',
     data.snapshotFreeze,
   );
-  addPhase('模拟回调等待', '含上一轮发布占用', data.simulationCallbackWait);
-  addPhase('冻结数据回收', '本轮发布结束', data.snapshotRelease);
-  addPhase('请求边界等待', '等待模拟结束后应用', data.boundaryRequestWait);
-  addPhase('世界投影', '发布墙钟耗时', data.worldProjection);
-  addPhase('视野查询', '每次发布累计', data.aoi);
-  addPhase('快照编码', '每次发布累计', data.snapshotEncoding);
+  addPhase('Sim callback wait', 'Incl. prior publish', data.simulationCallbackWait);
+  addPhase('Snapshot release', 'End of publish', data.snapshotRelease);
+  addPhase('Boundary wait', 'Waiting for sim step', data.boundaryRequestWait);
+  addPhase('World projection', 'Publish wall time', data.worldProjection);
+  addPhase('AOI queries', 'Per publish', data.aoi);
+  addPhase('Snapshot encoding', 'Per publish', data.snapshotEncoding);
   for (const [map, summary] of Object.entries(data.maps ?? {})) {
-    addPhase(map, '地图模拟，含等待', summary);
+    addPhase(map, 'Map sim (incl. wait)', summary);
   }
   $('performance-phases').replaceChildren(...rows);
   const interval = data.tickInterval?.meanMs;
@@ -1860,12 +1876,12 @@ function renderPerformance(data) {
   $('performance-schedule-delay').textContent = metric(data.scheduleDelay?.p99Ms, ' ms', 3);
   const cpu = data.cpu;
   $('performance-core-count').textContent = `${cpu.physicalCores ?? '—'} / ${cpu.logicalCores ?? '—'}`;
-  $('performance-cpu-model').textContent = cpu.model === 'unknown' ? 'CPU 型号不可用' : cpu.model;
+  $('performance-cpu-model').textContent = cpu.model === 'unknown' ? 'CPU model unavailable' : cpu.model;
   $('performance-cpu-usage').textContent = metric(cpu.usagePercent, '%');
   $('performance-cpu-sample').textContent =
     Number.isFinite(cpu.sampleWindowMs) && Number.isFinite(cpu.sampleAgeMs)
-      ? `采样窗口 ${metric(cpu.sampleWindowMs / 1000, ' s')} · 样本年龄 ${metric(cpu.sampleAgeMs / 1000, ' s')}`
-      : '等待 CPU 采样';
+      ? `Window ${metric(cpu.sampleWindowMs / 1000, ' s')} · Age ${metric(cpu.sampleAgeMs / 1000, ' s')}`
+      : 'Waiting for CPU sample';
   const cores = document.createDocumentFragment();
   for (const core of cpu.cores) {
     const item = document.createElement('div');
@@ -1883,7 +1899,7 @@ function renderPerformance(data) {
     meter.optimum = 0;
     meter.value = available ? core.usagePercent : 0;
     meter.hidden = !available;
-    meter.setAttribute('aria-label', `CPU ${core.id} 利用率`);
+    meter.setAttribute('aria-label', `CPU ${core.id} utilization`);
     item.append(label, usage, meter);
     cores.append(item);
   }
@@ -1900,10 +1916,10 @@ async function refreshPerformance() {
     if (!state.authorized) return;
     renderPerformance(result);
     state.syncedAt.performance =
-      '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      'Updated ' + new Date().toLocaleTimeString('en-US', { hour12: false });
     message('performance-status', '');
   } catch (error) {
-    message('performance-status', '性能数据更新失败：' + error.message, true);
+    message('performance-status', 'Failed to update performance data: ' + error.message, true);
   } finally {
     state.performanceLoading = false;
     updateRefresh();
@@ -1933,7 +1949,7 @@ async function submitUserEdit(merge = false) {
     const stars = $('stars').valueAsNumber;
     if (!changes.length && level === user.level && stars === user.stars) {
       $('user-dirty').textContent = '';
-      message('user-status', '没有需要保存的修改。');
+      message('user-status', 'No changes to save.');
       return;
     }
     const body = merge
@@ -1950,12 +1966,12 @@ async function submitUserEdit(merge = false) {
     if (stars !== user.stars) body.stars = stars;
     await api('users/' + user.id, { method: 'PATCH', body: JSON.stringify(body) });
     await loadUser(user.id);
-    const doneText = merge ? '已实时合并保存，在线玩家已同步。' : '已保存，在线玩家已同步。';
+    const doneText = merge ? 'Live-merged and saved. Online player synced.' : 'Saved. Online player synced.';
     message('user-status', doneText);
     toast(doneText);
     await refreshUsers();
   } catch (error) {
-    if (!merge && String(error.message || '').includes('数据已发生变化') && $('merge-save-user')) {
+    if (!merge && String(error.message || '').includes('Data has changed') && $('merge-save-user')) {
       $('merge-save-user').hidden = false;
     }
     message('user-status', error.message, true);
@@ -1988,8 +2004,8 @@ $('starter-form').addEventListener('submit', async (event) => {
       body: JSON.stringify({ version: state.starter.version, inventory }),
     });
     await loadStarter();
-    message('starter-status', '全局初始花瓣已保存。');
-    toast('全局初始花瓣已保存。');
+    message('starter-status', 'Starter petals saved.');
+    toast('Starter petals saved.');
   } catch (error) {
     message('starter-status', error.message, true);
   } finally {
@@ -2035,8 +2051,8 @@ $('settings-form').addEventListener('submit', async (event) => {
       }),
     });
     if (await loadSettings()) {
-      message('settings-status', '全局设置已保存。');
-      toast('全局设置已保存。');
+      message('settings-status', 'Global settings saved.');
+      toast('Global settings saved.');
     }
   } catch (error) {
     message('settings-status', error.message, true);
@@ -2049,8 +2065,8 @@ $('refresh-shop-now').addEventListener('click', async () => {
   $('refresh-shop-now').disabled = true;
   try {
     await api('shop/refresh', { method: 'POST', body: JSON.stringify({}) });
-    message('shop-refresh-status', '商店已刷新，倒计时已重置。');
-    toast('商店已刷新。');
+    message('shop-refresh-status', 'Shop refreshed and timer reset.');
+    toast('Shop refreshed.');
   } catch (error) {
     message('shop-refresh-status', error.message, true);
   } finally {
@@ -2070,11 +2086,11 @@ function updateNotice() {
   const bytes = new TextEncoder().encode(text).length;
   const invalidText = !text.trim() || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(text);
   const validColor = /^#[0-9a-fA-F]{6}$/.test($('notice-color-hex').value);
-  $('notice-length').textContent = `${bytes} / 512 字节`;
+  $('notice-length').textContent = `${bytes} / 512 bytes`;
   $('notice-message').setCustomValidity(
     bytes > 512 || (text && invalidText) ? errors['invalid-notice'] : '',
   );
-  $('notice-preview').textContent = text || '通知预览';
+  $('notice-preview').textContent = text || 'Notice preview';
   $('notice-preview').style.color = $('notice-color').value;
   $('send-notice').disabled = state.sendingNotice || invalidText || bytes > 512 || !validColor;
 }
@@ -2131,8 +2147,8 @@ $('notice-form').addEventListener('submit', async (event) => {
       }),
     });
     const text = result.recipients
-      ? `已发送至 ${result.recipients} 位在线玩家。`
-      : '当前没有在线玩家，未发送通知。';
+      ? `Sent to ${result.recipients} online player(s).`
+      : 'No online players; notice not sent.';
     message('notice-status', text);
     toast(text);
     if (result.recipients) $('notice-message').value = '';
@@ -2167,11 +2183,11 @@ function updateBroadcastSummary() {
   if ($('broadcast-scope-hint')) {
     if (isRandom) {
       $('broadcast-scope-hint').textContent =
-        `候选池约 ${eligibleUsers} 人（最多实发 ${targetCount} 人）`;
+        `Pool ~${eligibleUsers} (up to ${targetCount} recipients)`;
     } else {
       $('broadcast-scope-hint').textContent = onlineOnly
-        ? `当前约 ${eligibleUsers} 位在线玩家`
-        : `当前共 ${eligibleUsers} 位注册用户`;
+        ? `~${eligibleUsers} online player(s)`
+        : `~${eligibleUsers} registered user(s)`;
     }
   }
   const parts = [];
@@ -2180,7 +2196,7 @@ function updateBroadcastSummary() {
       const def = state.catalog.find((p) => p.type === item.type);
       return `${rarities[item.rarity]} ${def?.name || '#' + item.type} ×${item.count.toLocaleString('zh-CN')}`;
     });
-    parts.push(items.length > 3 ? `${preview.join('、')} 等共 ${items.length} 项花瓣` : preview.join('、'));
+    parts.push(items.length > 3 ? `${preview.join(', ')} (+${items.length - 3} more)` : preview.join(', '));
   }
   if (stars > 0) parts.push(`+${stars.toLocaleString('zh-CN')} Stars`);
   const validStars = Number.isInteger(stars) && stars >= 0 && stars <= 4294967295;
@@ -2189,17 +2205,17 @@ function updateBroadcastSummary() {
   if (!validRandom) {
     $('broadcast-summary').textContent = errors['invalid-random-count'];
   } else if (!ready) {
-    $('broadcast-summary').textContent = '请选择至少一项花瓣或填写 Stars。';
+    $('broadcast-summary').textContent = 'Select at least one petal or enter Stars.';
   } else if (isRandom) {
-    const poolName = onlineOnly ? '在线玩家' : '全服玩家';
+    const poolName = onlineOnly ? 'online players' : 'all players';
     $('broadcast-summary').textContent =
-      `将从「${poolName}${excludeBanned ? '（不含封禁）' : ''}」（约 ${eligibleUsers} 人）中随机抽取 ${randomCount} 人发放：${parts.join('，')}`;
+      `Granting to ${randomCount} random player(s) from ${poolName}${excludeBanned ? ' (excl. banned)' : ''} (~${eligibleUsers}): ${parts.join(', ')}`;
   } else {
-    const scopeName = onlineOnly ? '当前在线玩家' : '全部注册用户';
+    const scopeName = onlineOnly ? 'online players' : 'all registered users';
     $('broadcast-summary').textContent =
-      `将向「${scopeName}」（约 ${targetCount} 人）发放：${parts.join('，')}`;
+      `Granting to ${scopeName} (~${targetCount}): ${parts.join(', ')}`;
   }
-  $('broadcast-submit').textContent = isRandom ? '执行随机发放' : '执行全服发放';
+  $('broadcast-submit').textContent = isRandom ? 'Execute Random Grant' : 'Execute Broadcast Grant';
   $('broadcast-submit').disabled = state.broadcastSending || !ready;
 }
 
@@ -2249,7 +2265,7 @@ $('broadcast-form')?.addEventListener('submit', async (event) => {
     return;
   }
   const summaryText = $('broadcast-summary').textContent;
-  if (!window.confirm(`${summaryText}\n\n确认立即执行吗？（完成后可一键撤销）`)) return;
+  if (!window.confirm(`${summaryText}\n\nExecute now? (Undoable in Audit Log)`)) return;
   state.broadcastSending = true;
   $('broadcast-fields').disabled = true;
   updateBroadcastSummary();
@@ -2267,14 +2283,14 @@ $('broadcast-form')?.addEventListener('submit', async (event) => {
     });
     const winners = Array.isArray(result.recipients) ? result.recipients : [];
     const winnerPreview = winners.length
-      ? ` 中奖玩家：${winners.slice(0, 6).map((w) => w.name || w.id.slice(0, 8)).join('、')}${result.affectedAccounts > 6 ? ' 等' : ''}。`
+      ? ` Recipients: ${winners.slice(0, 6).map((w) => w.name || w.id.slice(0, 8)).join(', ')}${result.affectedAccounts > 6 ? ' etc.' : ''}.`
       : '';
-    const text = `${isRandom ? '随机发放' : '全服发放'}完成：共发放给 ${result.affectedAccounts} 位玩家（更新 ${result.updatedEntries} 项花瓣），在线玩家已即时同步。${winnerPreview}`;
+    const text = `${isRandom ? 'Random grant' : 'Broadcast grant'} complete: ${result.affectedAccounts} player(s) affected (${result.updatedEntries} petal entry(ies) updated). Online players synced.${winnerPreview}`;
     message('broadcast-status', text);
     toast(text);
     state.lastBroadcast = {
       auditId: Number(result.auditId) || 0,
-      text: `${summaryText} · 实际影响 ${result.affectedAccounts} 人`,
+      text: `${summaryText} · ${result.affectedAccounts} affected`,
       recipients: winners,
     };
     if ($('broadcast-last-card') && state.lastBroadcast.auditId) {
@@ -2287,7 +2303,7 @@ $('broadcast-form')?.addEventListener('submit', async (event) => {
           ...winners.map((w) => {
             const chip = document.createElement('span');
             chip.className = 'winner-chip';
-            chip.textContent = `${w.name || '未命名'} (${w.id.slice(0, 8)})`;
+            chip.textContent = `${w.name || 'Unnamed'} (${w.id.slice(0, 8)})`;
             chip.title = w.id;
             return chip;
           }),
@@ -2319,32 +2335,32 @@ $('undo-last-broadcast')?.addEventListener('click', async () => {
 
 /* ==================== AUDIT LOG & UNDO ==================== */
 const auditActionLabels = {
-  spawn: '刷怪',
-  broadcast_grant: '全服发放',
-  bulk_grant: '单人批量发放',
-  user_edit: '存档修改',
-  ban: '账号封禁',
-  unban: '解除封禁',
-  hel_release: '解除地狱禁足',
-  starter_grant: '初始花瓣',
-  notice: '系统通知',
-  settings: '全局设置',
-  shop_refresh: '商店刷新',
-  unique_cooldown: 'Unique 冷却',
-  server_restart: '计划重启',
-  server_shutdown: '计划关服',
-  server_cancel: '取消启停',
-  clear_mobs: '地图清怪',
-  clear_drops: '地图清掉落',
-  heal_map: '全图治疗',
-  pyramid_shift: '金字塔换图',
-  kick: '踢出玩家',
-  delete_account: '删除账号',
-  kill_player: '击杀玩家',
-  heal_player: '玩家治疗',
-  teleport: '传送玩家',
-  admin_role: '管理员权限',
-  reset_talents: '重置天赋',
+  spawn: 'Spawn',
+  broadcast_grant: 'Broadcast Grant',
+  bulk_grant: 'Bulk Grant',
+  user_edit: 'Profile Edit',
+  ban: 'Ban',
+  unban: 'Unban',
+  hel_release: 'Hel Release',
+  starter_grant: 'Starter Petals',
+  notice: 'System Notice',
+  settings: 'Global Settings',
+  shop_refresh: 'Shop Refresh',
+  unique_cooldown: 'Unique Cooldown',
+  server_restart: 'Server Restart',
+  server_shutdown: 'Server Shutdown',
+  server_cancel: 'Cancel Lifecycle',
+  clear_mobs: 'Clear Mobs',
+  clear_drops: 'Clear Drops',
+  heal_map: 'Heal Map',
+  pyramid_shift: 'Pyramid Shift',
+  kick: 'Kick Player',
+  delete_account: 'Delete Account',
+  kill_player: 'Kill Player',
+  heal_player: 'Heal Player',
+  teleport: 'Teleport',
+  admin_role: 'Admin Role',
+  reset_talents: 'Reset Talents',
 };
 
 function formatAuditTime(raw) {
@@ -2385,7 +2401,7 @@ function renderAudit() {
 
     const actorCell = cell(row, '');
     const actorName = document.createElement('div');
-    actorName.textContent = entry.actorName || '未命名';
+    actorName.textContent = entry.actorName || 'Unnamed';
     const actorId = document.createElement('span');
     actorId.className = 'user-id';
     actorId.textContent = entry.actorId ? entry.actorId.slice(0, 10) : '';
@@ -2411,28 +2427,28 @@ function renderAudit() {
     if (entry.undoneAt) {
       const tag = document.createElement('span');
       tag.className = 'audit-undone-tag';
-      tag.textContent = '已撤销';
-      tag.title = `由 ${entry.undoneByName || entry.undoneById || '管理员'} 于 ${formatAuditTime(entry.undoneAt)} 撤销`;
+      tag.textContent = 'Undone';
+      tag.title = `Undone by ${entry.undoneByName || entry.undoneById || 'Admin'} at ${formatAuditTime(entry.undoneAt)}`;
       actionCell.append(tag);
     } else if (entry.undoable) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'audit-undo-btn';
       btn.disabled = state.auditUndoingId === entry.id;
-      btn.textContent = state.auditUndoingId === entry.id ? '撤销中…' : '撤销';
+      btn.textContent = state.auditUndoingId === entry.id ? 'Undoing…' : 'Undo';
       btn.addEventListener('click', () => undoAuditEntry(entry.id));
       actionCell.append(btn);
     } else {
       const tag = document.createElement('span');
       tag.className = 'muted';
-      tag.textContent = '仅记录';
+      tag.textContent = 'Log only';
       actionCell.append(tag);
     }
     tbody.append(row);
   }
   $('audit-empty').hidden = filtered.length > 0;
   if ($('audit-count')) {
-    $('audit-count').textContent = `显示 ${filtered.length} / ${state.audit.length} 条记录`;
+    $('audit-count').textContent = `Showing ${filtered.length} / ${state.audit.length} entries`;
   }
 }
 
@@ -2443,7 +2459,7 @@ async function loadAudit() {
   try {
     const result = await api('audit?limit=150');
     state.audit = result.entries || [];
-    state.syncedAt.audit = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    state.syncedAt.audit = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour12: false });
     renderAudit();
     message('audit-status', '');
   } catch (error) {
@@ -2458,8 +2474,8 @@ async function undoAuditEntry(id) {
   if (state.auditUndoingId) return false;
   const entry = state.audit.find((item) => item.id === id);
   const promptText = entry
-    ? `确定撤销操作 #${id}（${entry.summary}）吗？`
-    : `确定撤销操作 #${id} 吗？`;
+    ? `Undo action #${id} (${entry.summary})?`
+    : `Undo action #${id}?`;
   if (!window.confirm(promptText)) return false;
   state.auditUndoingId = id;
   renderAudit();
@@ -2467,10 +2483,10 @@ async function undoAuditEntry(id) {
   try {
     const result = await api(`audit/${id}/undo`, { method: 'POST', body: '{}' });
     const doneText = result.action === 'spawn'
-      ? `已撤销刷怪 #${id}，共清除 ${result.despawned} 只存活怪物。`
+      ? `Undid spawn #${id}, removed ${result.despawned} living mob(s).`
       : result.action === 'starter_grant'
-        ? `已撤销初始花瓣修改 #${id}。`
-        : `已撤销操作 #${id}，共回滚 ${result.restoredAccounts} 个账号，在线玩家已同步。`;
+        ? `Undid starter petals change #${id}.`
+        : `Undid action #${id}, restored ${result.restoredAccounts} account(s). Online players synced.`;
     toast(doneText);
     if (state.view === 'audit') message('audit-status', doneText);
     if (state.view === 'broadcast') message('broadcast-status', doneText);
@@ -2509,10 +2525,10 @@ function formatUptime(totalSeconds) {
   const hours = Math.floor((sec % 86400) / 3600);
   const mins = Math.floor((sec % 3600) / 60);
   const rem = sec % 60;
-  if (days > 0) return `${days}天 ${hours}时 ${mins}分`;
-  if (hours > 0) return `${hours}时 ${mins}分 ${rem}秒`;
-  if (mins > 0) return `${mins}分 ${rem}秒`;
-  return `${rem} 秒`;
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m ${rem}s`;
+  if (mins > 0) return `${mins}m ${rem}s`;
+  return `${rem}s`;
 }
 
 function renderOpsStatus() {
@@ -2526,12 +2542,12 @@ function renderOpsStatus() {
   const banner = $('ops-scheduled-banner');
   if (st.scheduled) {
     banner.hidden = false;
-    const action = st.scheduled.mode === 'restart' ? '重启' : '关闭';
-    $('ops-scheduled-title').textContent = `已计划在 ${st.scheduled.remainingSeconds} 秒后${action}服务器`;
+    const action = st.scheduled.mode === 'restart' ? 'restart' : 'shutdown';
+    $('ops-scheduled-title').textContent = `Server ${action} scheduled in ${st.scheduled.remainingSeconds}s`;
     const parts = [];
-    if (st.scheduled.requestedBy) parts.push(`发起人：${st.scheduled.requestedBy}`);
-    if (st.scheduled.reason) parts.push(`原因：${st.scheduled.reason}`);
-    $('ops-scheduled-detail').textContent = parts.join(' · ') || '全服倒计时播报进行中';
+    if (st.scheduled.requestedBy) parts.push(`Requested by: ${st.scheduled.requestedBy}`);
+    if (st.scheduled.reason) parts.push(`Reason: ${st.scheduled.reason}`);
+    $('ops-scheduled-detail').textContent = parts.join(' · ') || 'Countdown broadcast in progress';
   } else {
     banner.hidden = true;
   }
@@ -2554,7 +2570,7 @@ function renderOpsStatus() {
     const statusCell = cell(row, '');
     const pill = document.createElement('span');
     pill.className = 'ops-status-pill ' + (map.loaded ? 'loaded' : 'dormant');
-    pill.textContent = map.pyramidChanging ? '换图中' : map.loaded ? '运行中' : '休眠';
+    pill.textContent = map.pyramidChanging ? 'Shifting' : map.loaded ? 'Active' : 'Idle';
     statusCell.append(pill);
 
     cell(row, map.loaded ? map.tick.toLocaleString('zh-CN') : '—', 'number');
@@ -2575,15 +2591,15 @@ function renderOpsStatus() {
       return btn;
     };
     actionsWrap.append(
-      makeBtn('清普通怪', () => runMapOp(map.id, 'clear-mobs', { includeRare: false }, `确定清理 ${mapName(map.id)} 的普通野生怪物吗？`)),
-      makeBtn('清全部怪', () => runMapOp(map.id, 'clear-mobs', { includeRare: true }, `确定清理 ${mapName(map.id)} 包括 Super/Eternal 在内的全部野生怪物吗？`), 'danger'),
-      makeBtn('清掉落', () => runMapOp(map.id, 'clear-drops', {}, `确定清理 ${mapName(map.id)} 的全部地面掉落物吗？`)),
-      makeBtn('全体满血', () => runMapOp(map.id, 'heal-all', {}, '')),
+      makeBtn('Clear Normal', () => runMapOp(map.id, 'clear-mobs', { includeRare: false }, `Clear normal wild mobs in ${mapName(map.id)}?`)),
+      makeBtn('Clear All Mobs', () => runMapOp(map.id, 'clear-mobs', { includeRare: true }, `Clear ALL wild mobs (incl. Super/Eternal) in ${mapName(map.id)}?`), 'danger'),
+      makeBtn('Clear Drops', () => runMapOp(map.id, 'clear-drops', {}, `Clear all ground drops in ${mapName(map.id)}?`)),
+      makeBtn('Heal All', () => runMapOp(map.id, 'heal-all', {}, '')),
     );
     if (map.id === 'pyramid') {
       const shiftBtn = makeBtn(
-        '强制换图',
-        () => runMapOp('pyramid', 'shift', {}, '确定立即触发金字塔流沙换图吗？'),
+        'Force Shift',
+        () => runMapOp('pyramid', 'shift', {}, 'Force a Pyramid sand shift now?'),
         'accent',
       );
       if (map.pyramidChanging) shiftBtn.disabled = true;
@@ -2600,7 +2616,7 @@ async function loadOpsStatus() {
   updateRefresh();
   try {
     state.opsStatus = await api('server/status');
-    state.syncedAt.ops = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    state.syncedAt.ops = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour12: false });
     renderOpsStatus();
     message('ops-status', '');
   } catch (error) {
@@ -2616,11 +2632,11 @@ async function runMapOp(mapId, op, body, confirmText) {
   message('ops-status', '');
   try {
     const result = await api(`maps/${mapId}/${op}`, { method: 'POST', body: JSON.stringify(body) });
-    let text = '操作已完成';
-    if (op === 'clear-mobs') text = `已清理 ${mapName(mapId)} 共 ${result.cleared} 只怪物（#${result.auditId}）。`;
-    else if (op === 'clear-drops') text = `已清理 ${mapName(mapId)} 共 ${result.cleared} 项掉落物（#${result.auditId}）。`;
-    else if (op === 'heal-all') text = `已为 ${mapName(mapId)} 共 ${result.healed} 名玩家满血/复活（#${result.auditId}）。`;
-    else if (op === 'shift') text = `已强制触发金字塔流沙换图（#${result.auditId}）。`;
+    let text = 'Action complete';
+    if (op === 'clear-mobs') text = `Cleared ${result.cleared} mob(s) in ${mapName(mapId)} (#${result.auditId}).`;
+    else if (op === 'clear-drops') text = `Cleared ${result.cleared} drop(s) in ${mapName(mapId)} (#${result.auditId}).`;
+    else if (op === 'heal-all') text = `Healed/revived ${result.healed} player(s) in ${mapName(mapId)} (#${result.auditId}).`;
+    else if (op === 'shift') text = `Forced Pyramid sand shift (#${result.auditId}).`;
     message('ops-status', text);
     toast(text);
     await loadOpsStatus();
@@ -2637,10 +2653,10 @@ async function triggerServerLifecycle(mode) {
     message('ops-status', errors['invalid-delay'], true);
     return;
   }
-  const label = mode === 'restart' ? '重启' : '关闭';
+  const label = mode === 'restart' ? 'restart' : 'shutdown';
   const promptText = delay === 0
-    ? `确定立即${label}服务器吗？所有在线连接将断开。`
-    : `确定计划在 ${delay} 秒后${label}服务器吗？将立即向全服玩家发送倒计时公告。`;
+    ? `Immediately ${label} the server? All online players will be disconnected.`
+    : `Schedule server ${label} in ${delay}s? A countdown notice will be broadcast immediately.`;
   if (!window.confirm(promptText)) return;
   message('ops-status', '');
   try {
@@ -2649,8 +2665,8 @@ async function triggerServerLifecycle(mode) {
       body: JSON.stringify({ delaySeconds: delay, reason }),
     });
     const text = delay === 0
-      ? `已发起立即${label}（#${result.auditId}）。`
-      : `已计划在 ${delay} 秒后${label}服务器（#${result.auditId}），可随时取消。`;
+      ? `Immediate ${label} initiated (#${result.auditId}).`
+      : `Scheduled server ${label} in ${delay}s (#${result.auditId}). Can be cancelled anytime.`;
     message('ops-status', text);
     toast(text);
     await loadOpsStatus();
@@ -2671,7 +2687,7 @@ $('ops-cancel-lifecycle')?.addEventListener('click', async () => {
   message('ops-status', '');
   try {
     const result = await api('server/cancel-restart', { method: 'POST', body: '{}' });
-    const text = `已取消计划中的服务器启停任务（#${result.auditId}）。`;
+    const text = `Cancelled scheduled server action (#${result.auditId}).`;
     message('ops-status', text);
     toast(text);
     await loadOpsStatus();
@@ -2765,7 +2781,7 @@ $('add-reward-item').addEventListener('click', () => openItemPicker('settings'))
 $('level').addEventListener('input', () => dirty('user'));
 $('stars').addEventListener('input', () => dirty('user'));
 $('close-editor').addEventListener('click', () => {
-  if ($('user-dirty').textContent && !window.confirm('当前用户有未保存修改，确定关闭并放弃草稿吗？')) {
+  if ($('user-dirty').textContent && !window.confirm('Current user has unsaved changes. Close and discard draft?')) {
     return;
   }
   ++selection;
@@ -2792,8 +2808,8 @@ async function start() {
     $('console').hidden = false;
     await refreshUsers();
   } catch (error) {
-    if (!$('retry-access').hidden || $('access-title').textContent === '无法进入管理页') return;
-    deny('无法连接管理服务，请稍后重试。', true);
+    if (!$('retry-access').hidden || $('access-title').textContent === 'Access Denied') return;
+    deny('Unable to connect to admin service. Please retry.', true);
   }
 }
 $('retry-access').addEventListener('click', start);

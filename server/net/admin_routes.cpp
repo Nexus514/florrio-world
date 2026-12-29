@@ -211,8 +211,8 @@ std::vector<store::InventoryEntry> inventory_of(const core::JsonValue& value,
       throw core::JsonError("Invalid inventory item");
     }
     const auto* definition = catalog.find_petal(*petal);
-    if (count && (!definition || !definition->rarities[static_cast<world::Rarity>(rarity)])) {
-      throw core::JsonError("Unavailable petal rarity");
+    if (count && !definition) {
+      throw core::JsonError("Unavailable petal");
     }
     result.push_back({static_cast<std::uint32_t>(type), static_cast<int>(rarity), count});
   }
@@ -235,8 +235,8 @@ std::vector<store::InventoryDelta> inventory_deltas_of(const core::JsonValue& va
       throw core::JsonError("Invalid inventory delta");
     }
     const auto* definition = catalog.find_petal(*petal);
-    if (delta > 0 && (!definition || !definition->rarities[static_cast<world::Rarity>(rarity)])) {
-      throw core::JsonError("Unavailable petal rarity");
+    if (delta > 0 && !definition) {
+      throw core::JsonError("Unavailable petal");
     }
     result.push_back({static_cast<std::uint32_t>(type), static_cast<int>(rarity), delta});
   }
@@ -284,9 +284,7 @@ bool supports_super_cooldown(const world::MobDefinition& mob) {
 std::string mobs_json(const world::WorldCatalog& catalog) {
   std::string result = "[";
   for (const auto& mob : catalog.mobs()) {
-    if (mob.role == world::MobRole::segment ||
-        std::none_of(world::rarity_registry.begin(), world::rarity_registry.end(),
-                     [&](const auto& rarity) { return mob.rarities[rarity.kind].has_value(); })) {
+    if (mob.role == world::MobRole::segment) {
       continue;
     }
     if (result.back() != '[') result += ',';
@@ -295,7 +293,6 @@ std::string mobs_json(const world::WorldCatalog& catalog) {
               ",\"naturalSuper\":" + (supports_super_cooldown(mob) ? "true" : "false") +
               ",\"name\":" + core::quote_json(mob.name) + ",\"rarities\":[";
     for (const auto& rarity : world::rarity_registry) {
-      if (!mob.rarities[rarity.kind]) continue;
       if (result.back() != '[') result += ',';
       result += std::to_string(rarity.client_id);
     }
@@ -643,9 +640,6 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
                        : "false") +
                   ",\"rarities\":[";
         for (const auto& rarity : world::rarity_registry) {
-          if (!petal.rarities[rarity.kind]) {
-            continue;
-          }
           if (result.back() != '[') {
             result += ',';
           }
@@ -656,10 +650,17 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       return {200, result + "],\"mobs\":" + mobs_json(catalog) + "}"};
     }
     constexpr std::string_view prefix = "/world/admin/users/";
+    constexpr std::string_view token_suffix = "/token";
     if (route.starts_with(prefix)) {
-      const auto id = route.substr(prefix.size());
+      const auto tail = route.substr(prefix.size());
+      const bool want_token =
+          tail.ends_with(token_suffix) && tail.size() > token_suffix.size();
+      const auto id = want_token ? tail.substr(0, tail.size() - token_suffix.size()) : tail;
       for (const auto& user : guests.admin_users()) {
         if (store::public_account_id(user.account) == id) {
+          if (want_token) {
+            return {200, "{\"token\":" + core::quote_json(user.account) + "}"};
+          }
           auto result = user_json(user, sessions, guests.progression());
           result.pop_back();
           return {200, result + ",\"inventory\":" +
@@ -846,14 +847,14 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
                                                                  : actor_name)) {
         return error(503, "lifecycle-unavailable");
       }
-      const std::string action_text = server_restart ? "重启服务器" : "关闭服务器";
+      const std::string action_text = server_restart ? "server restart" : "server shutdown";
       std::string summary =
-          delay == 0 ? "计划立即" + action_text
-                     : "计划 " + std::to_string(delay) + " 秒后" + action_text;
+          delay == 0 ? "Scheduled immediate " + action_text
+                     : "Scheduled " + action_text + " in " + std::to_string(delay) + "s";
       if (!reason.empty()) summary += "（" + reason + "）";
       const auto audit = guests.admin_record_audit(
           actor, server_restart ? "server_restart" : "server_shutdown", summary, "server",
-          "服务器", false, "");
+          "Server", false, "");
       const auto status = sessions.server_runtime_status();
       return {200, std::string("{\"scheduled\":true,\"mode\":\"") +
                        (server_restart ? "restart" : "shutdown") +
@@ -868,7 +869,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         return error(409, "no-scheduled-action");
       }
       const auto audit = guests.admin_record_audit(
-          actor, "server_cancel", "取消计划中的服务器重启/关闭", "server", "服务器", false, "");
+          actor, "server_cancel", "Cancelled scheduled server restart/shutdown", "server", "Server", false, "");
       return {200, "{\"cancelled\":true,\"auditId\":" + std::to_string(audit.audit_id) + "}"};
     }
     if (map_clear_mobs || map_clear_drops || map_heal_all || map_shift) {
@@ -885,8 +886,9 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         if (const auto* raw = input.find("includeRare")) include_rare = raw->as_bool();
         const auto cleared = instance->clear_wild_mobs(include_rare);
         const std::string summary =
-            "清理 " + map_id + " " + (include_rare ? "全部野生怪物（含稀有）" : "普通野生怪物") +
-            "（共 " + std::to_string(cleared) + " 只）";
+            "Cleared " + std::to_string(cleared) + " " +
+            (include_rare ? "wild mob(s) (including rare)" : "normal wild mob(s)") +
+            " in " + map_id;
         const auto audit =
             guests.admin_record_audit(actor, "clear_mobs", summary, map_id, map_id, false, "");
         return {200, "{\"cleared\":" + std::to_string(cleared) +
@@ -899,7 +901,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         if (const auto* raw = input.find("includeMapPickups")) include_maps = raw->as_bool();
         const auto cleared = instance->clear_drops(include_maps);
         const std::string summary =
-            "清理 " + map_id + " 地面掉落物（共 " + std::to_string(cleared) + " 项）";
+            "Cleared " + std::to_string(cleared) + " ground drop(s) in " + map_id;
         const auto audit =
             guests.admin_record_audit(actor, "clear_drops", summary, map_id, map_id, false, "");
         return {200, "{\"cleared\":" + std::to_string(cleared) +
@@ -909,7 +911,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       if (map_heal_all) {
         const auto healed = instance->heal_all_players();
         const std::string summary =
-            "对 " + map_id + " 全体玩家执行满血/复活（影响 " + std::to_string(healed) + " 人）";
+            "Healed/revived all players in " + map_id + " (" + std::to_string(healed) + " affected)";
         const auto audit =
             guests.admin_record_audit(actor, "heal_map", summary, map_id, map_id, false, "");
         return {200, "{\"healed\":" + std::to_string(healed) +
@@ -920,7 +922,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       if (instance->pyramid_changing()) return error(409, "already-shifting");
       instance->begin_pyramid_shift();
       const auto audit = guests.admin_record_audit(
-          actor, "pyramid_shift", "强制触发金字塔流沙换图", map_id, map_id, false, "");
+          actor, "pyramid_shift", "Forced Pyramid sand shift", map_id, map_id, false, "");
       return {200, "{\"shifted\":true,\"map\":" + core::quote_json(map_id) +
                        ",\"auditId\":" + std::to_string(audit.audit_id) + "}"};
     }
@@ -955,7 +957,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         }
         const auto outcome = sessions.kick_admin_player(*account, reason);
         if (!outcome.ok) return error(409, outcome.error);
-        std::string summary = "踢出在线玩家";
+        std::string summary = "Kicked online player";
         if (!reason.empty()) summary += "（" + reason + "）";
         const auto audit = guests.admin_record_audit(
             actor, "kick", summary, std::string(id), target_name, false, "");
@@ -966,7 +968,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         const auto outcome = sessions.kill_admin_player(*account);
         if (!outcome.ok) return error(409, outcome.error);
         const auto audit = guests.admin_record_audit(
-            actor, "kill_player", "强制击杀在线玩家（" + outcome.map_id + "）",
+            actor, "kill_player", "Killed online player (" + outcome.map_id + ")",
             std::string(id), target_name, false, "");
         return {200, "{\"killed\":true,\"map\":" + core::quote_json(outcome.map_id) +
                          ",\"auditId\":" + std::to_string(audit.audit_id) + "}"};
@@ -975,7 +977,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         const auto outcome = sessions.heal_admin_player(*account);
         if (!outcome.ok) return error(409, outcome.error);
         const auto audit = guests.admin_record_audit(
-            actor, "heal_player", "为在线玩家恢复满血 / 复活（" + outcome.map_id + "）",
+            actor, "heal_player", "Healed/revived online player (" + outcome.map_id + ")",
             std::string(id), target_name, false, "");
         return {200, "{\"healed\":true,\"map\":" + core::quote_json(outcome.map_id) +
                          ",\"auditId\":" + std::to_string(audit.audit_id) + "}"};
@@ -995,7 +997,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
           return error(409, outcome.error);
         }
         const auto audit = guests.admin_record_audit(
-            actor, "teleport", "将玩家传送至地图 " + map_id, std::string(id), target_name,
+            actor, "teleport", "Teleported player to " + map_id, std::string(id), target_name,
             false, "");
         return {200, "{\"teleported\":true,\"map\":" + core::quote_json(map_id) +
                          ",\"auditId\":" + std::to_string(audit.audit_id) + "}"};
@@ -1003,7 +1005,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       const auto result = guests.admin_reset_talents(actor, *account);
       if (!result.committed) return mutation_result(result);
       sessions.refresh_admin_profile(*account);
-      sessions.notify_admin_message(*account, "[ADMIN] 管理员已重置你的全部天赋点。");
+      sessions.notify_admin_message(*account, "[ADMIN] An administrator has reset all of your talent points.");
       return {200, "{\"saved\":true,\"auditId\":" + std::to_string(result.audit_id) + "}"};
     }
     if (broadcast_grant) {
@@ -1055,8 +1057,8 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       }
       const std::string scope_label =
           random_count
-              ? ((scope == "online" ? "在线随机 " : "全服随机 ") + std::to_string(*random_count) + " 人")
-              : (scope == "online" ? "在线玩家" : "全部玩家");
+              ? ((scope == "online" ? "random online " : "random global ") + std::to_string(*random_count) + " player(s)")
+              : (scope == "online" ? "online players" : "all players");
       std::string reward_text;
       std::vector<std::string> parts;
       for (std::size_t i = 0; i < std::min<std::size_t>(items.size(), 3); ++i) {
@@ -1067,7 +1069,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
                         std::to_string(items[i].count));
       }
       if (items.size() > 3) {
-        parts.push_back("等共 " + std::to_string(items.size()) + " 项花瓣");
+        parts.push_back("and " + std::to_string(items.size()) + " petal entry(ies) total");
       }
       if (add_stars > 0) {
         parts.push_back("+" + std::to_string(add_stars) + " Stars");
@@ -1077,8 +1079,8 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         reward_text += parts[i];
       }
       std::string summary =
-          (random_count ? "随机发放（" : "全服发放（") + scope_label +
-          (exclude_banned ? "·不含封禁" : "") + "）：" + reward_text;
+          (random_count ? "Random grant (" : "Broadcast grant (") + scope_label +
+          (exclude_banned ? ", excl. banned" : "") + "): " + reward_text;
       if (!note.empty()) {
         summary += " · " + note;
       }
@@ -1089,7 +1091,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         return mutation_result({false, result.error});
       }
       const std::string winner_notice =
-          random_count ? "[ADMIN] 恭喜你被随机抽中，获得 " + reward_text + "！" : std::string{};
+          random_count ? "[ADMIN] You were randomly selected to receive " + reward_text + "!" : std::string{};
       for (const auto& token : result.affected_tokens) {
         sessions.refresh_admin_profile(token);
         if (random_count) {
@@ -1120,7 +1122,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       const core::Vec2 position{input.at("x").as_number(), input.at("y").as_number()};
       const auto* definition = kind ? catalog.find_mob(*kind) : nullptr;
       if (map_id.empty() || map_id.size() > 128 || !definition || !rarity ||
-          definition->role == world::MobRole::segment || !definition->rarities[*rarity] ||
+          definition->role == world::MobRole::segment ||
           count < 1 || count > 100 || !position.finite()) {
         return error(400, "invalid-spawn");
       }
@@ -1148,10 +1150,10 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       }
       undo_payload += "]}";
       const std::string summary =
-          "在 " + map_id + " 生成 " + std::to_string(batch.positions.size()) + " 只 " +
+          "Spawned " + std::to_string(batch.positions.size()) + " in " + map_id + ": " +
           std::string(rarity_label(world::client_rarity(*rarity))) + " " + definition->name +
-          "（" + std::to_string(std::llround(position.x)) + ", " +
-          std::to_string(std::llround(position.y)) + "）";
+          " (" + std::to_string(std::llround(position.x)) + ", " +
+          std::to_string(std::llround(position.y)) + ")";
       const auto audit = guests.admin_record_audit(actor, "spawn", summary, map_id, map_id, true,
                                                    undo_payload);
       std::string result = "{\"spawned\":" + std::to_string(batch.positions.size()) +
@@ -1184,8 +1186,8 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
                       static_cast<std::uint8_t>(rgb)});
         const std::string preview = truncate_utf8(message, 80);
         const std::string summary =
-            "发送系统通知（" + std::to_string(recipients) + " 人在线）：" + preview;
-        guests.admin_record_audit(actor, "notice", summary, color, "系统通知", false, "");
+            "Sent system notice (" + std::to_string(recipients) + " online): " + preview;
+        guests.admin_record_audit(actor, "notice", summary, color, "System Notice", false, "");
         return {200, "{\"recipients\":" + std::to_string(recipients) + "}"};
       } catch (const std::invalid_argument&) {
         return error(400, "invalid-notice");
@@ -1267,10 +1269,10 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
       std::vector<store::InventoryEntry> items;
       items.reserve(selected_petals.size() * static_cast<std::size_t>(rarity_max - rarity_min + 1));
       const bool clearing = mode == store::BulkGrantMode::set && count == 0;
+      (void)clearing;
       for (const auto* definition : selected_petals) {
         const auto type_id = world::client_petal(definition->kind);
         for (int r = static_cast<int>(rarity_min); r <= static_cast<int>(rarity_max); ++r) {
-          if (!clearing && !definition->rarities[static_cast<world::Rarity>(r)]) continue;
           items.push_back({type_id, r, count});
         }
       }
@@ -1431,7 +1433,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         const auto result = guests.admin_set_admin(actor, *account, is_admin);
         if (!result.committed) return mutation_result(result);
         sessions.notify_admin_message(
-            *account, is_admin ? "[ADMIN] 你已被授予管理员权限。" : "[ADMIN] 你的管理员权限已被撤销。");
+            *account, is_admin ? "[ADMIN] You have been granted administrator privileges." : "[ADMIN] Your administrator privileges have been revoked.");
         return {200, "{\"saved\":true,\"isAdmin\":" + std::string(is_admin ? "true" : "false") +
                          ",\"auditId\":" + std::to_string(result.audit_id) + "}"};
       }
@@ -1488,7 +1490,7 @@ AccountResponse handle_admin_request(std::string_view method, std::string_view t
         sessions.refresh_admin_profile(*account);
         if (add_stars && *add_stars > 0 && deltas.empty() && !level) {
           sessions.notify_admin_message(
-              *account, "[ADMIN] 管理员向你发放了 " + std::to_string(*add_stars) + " Stars！");
+              *account, "[ADMIN] An administrator granted you " + std::to_string(*add_stars) + " Stars!");
         }
         return {200, "{\"saved\":true,\"auditId\":" + std::to_string(result.audit_id) + "}"};
       }

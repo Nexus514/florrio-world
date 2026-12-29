@@ -95,7 +95,10 @@ class FrozenWorldMapsTest(unittest.TestCase):
         entries = {e["mapId"]: e for e in self.index["maps"]}
         garden = self.compiled(entries["garden"])
         self.assertEqual(garden["source"]["sha256"], entries["garden"]["sourceSha256"])
-        self.assertEqual(len(garden["collision"]), 3345)
+        self.assertEqual(len(garden["collision"]), 3350)
+        self.assertEqual(len(self.compiled(entries["desert"])["collision"]), 2065)
+        self.assertEqual(len(self.compiled(entries["factory"])["collision"]), 2937)
+        self.assertEqual(len(self.compiled(entries["sewers"])["collision"]), 2494)
         self.assertEqual(garden["spawn"], [20736, 24320])
         self.assertEqual(garden["grid"]["tileWidth"], 512)
         self.assertEqual(len(garden["checkpoints"]), 20)

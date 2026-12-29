@@ -19,11 +19,6 @@ void WorldInstance::enqueue_loadout(core::AccountId account, const Loadout& load
   if (!account.valid()) {
     throw std::invalid_argument("Invalid loadout account");
   }
-  for (const auto& item : loadout_value) {
-    if (item.kind != Petal::none && !catalog_->petal(item.kind).rarities[item.rarity]) {
-      throw std::invalid_argument("Loadout item is absent from the catalog");
-    }
-  }
   pending_loadouts_[account] = loadout_value;
 }
 

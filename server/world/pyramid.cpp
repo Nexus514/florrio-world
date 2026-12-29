@@ -341,6 +341,7 @@ void WorldInstance::reset_pyramid() {
       }
       profile_value.spawn_area = index;
       ++slot.population;
+      slot.population_weight_tenths += spawn_slot_weight_tenths(profile_value.rarity);
       break;
     }
     if (auto* brain = mob_brains_.find(entity)) {

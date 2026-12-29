@@ -432,11 +432,6 @@ bool Sessions::handle_admin_chat_command(LogicalSession& state, std::string_view
       }
       return true;
     }
-    if (!found.match->rarities[*rarity]) {
-      reply("[ADMIN] 怪物 " + found.match->name + " 不支持稀有度 " +
-            std::string(rarity_display(world::client_rarity(*rarity))) + "。");
-      return true;
-    }
     core::Vec2 origin{state.entity_x, state.entity_y};
     if (const auto* player = instance->players().find_account(state.account)) {
       if (const auto* body = instance->bodies().find(player->body)) {
@@ -519,11 +514,6 @@ bool Sessions::handle_admin_chat_command(LogicalSession& state, std::string_view
       } else {
         reply("[ADMIN] 未找到花瓣：" + petal_query);
       }
-      return true;
-    }
-    if (!found.match->rarities[*rarity]) {
-      reply("[ADMIN] 花瓣 " + found.match->name + " 不支持稀有度 " +
-            std::string(rarity_display(world::client_rarity(*rarity))) + "。");
       return true;
     }
     const std::vector<store::InventoryEntry> items{
@@ -638,11 +628,6 @@ bool Sessions::handle_admin_chat_command(LogicalSession& state, std::string_view
       } else {
         reply("[ADMIN] 未找到花瓣：" + petal_query);
       }
-      return true;
-    }
-    if (!found.match->rarities[*rarity]) {
-      reply("[ADMIN] 花瓣 " + found.match->name + " 不支持稀有度 " +
-            std::string(rarity_display(world::client_rarity(*rarity))) + "。");
       return true;
     }
     const std::vector<store::InventoryEntry> items{

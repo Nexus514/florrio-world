@@ -362,17 +362,21 @@ bool WorldInstance::player_attracts_with_bulb(core::LifeId life, core::Vec2 targ
   if (!player || player->phase != sim::PlayerPhase::alive) {
     return false;
   }
+  const bool ignore_range = std::isinf(target_radius);
   const auto& behavior_value = petal_behavior(Petal::bulb);
   for (const auto index : petal_indices(life)) {
     const auto& slot = petal_slots_[index];
     if (slot.kind != Petal::bulb || !petal_enabled(slot) ||
-        slot.active_seconds + 1e-9 < slot.activation_seconds) {
+        (!ignore_range && slot.active_seconds + 1e-9 < slot.activation_seconds)) {
       continue;
     }
     const auto* body = store_.find(slot.entity);
     const auto* value = profile(slot.entity);
     if (!body || !body->alive || !value || value->health <= 0) {
       continue;
+    }
+    if (ignore_range) {
+      return true;
     }
     const auto* rules = definition_for_rarity(Petal::bulb, slot.rarity);
     const double reach =
@@ -569,6 +573,19 @@ void WorldInstance::update_statuses(double dt, const TickTasks& tasks) {
       event.interval_seconds = width;
       event.interval_start = start;
       event.cause = DamageCause::poison;
+      effects.damage.push_back(event);
+    }
+    // LOCAL: worm swallow interior map
+    if (worm_poison_dps_ > 0 && value.kind == EntityKind::player && value.health > 0 &&
+        value.status.burrow_until <= elapsed_ &&
+        elapsed_ + 1e-9 >= value.status.invulnerable_until) {
+      DamageEvent event;
+      event.target = entity;
+      event.amount = -worm_poison_dps_ * dt;
+      event.kind = DamageKind::poison;
+      event.interval_seconds = dt;
+      event.interval_start = start;
+      event.cause = DamageCause::swallowed;
       effects.damage.push_back(event);
     }
     value.status.expire(elapsed_);

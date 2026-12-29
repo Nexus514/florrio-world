@@ -41,7 +41,7 @@ void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
     const auto* pbody = store_.find(player.body);
     if (!pbody) continue;
     const auto stats = player_stats(pbody->life);
-    const auto half = player_view_extents(stats.vision_delta, player.camera_zoom) * 1.25;
+    const auto half = player_view_extents(stats.vision_delta, player.camera_zoom);
     fov_views.push_back({pbody->position.x - half.x, pbody->position.y - half.y,
                           pbody->position.x + half.x, pbody->position.y + half.y});
   }
@@ -50,10 +50,9 @@ void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
     return;
   }
   const auto in_fov = [&](core::Vec2 pos, double radius) {
-    const double pad = radius + 200.0;
     for (const auto& view : fov_views) {
-      if (pos.x + pad >= view.min_x && pos.x - pad <= view.max_x &&
-          pos.y + pad >= view.min_y && pos.y - pad <= view.max_y) {
+      if (pos.x + radius >= view.min_x && pos.x - radius <= view.max_x &&
+          pos.y + radius >= view.min_y && pos.y - radius <= view.max_y) {
         return true;
       }
     }
@@ -117,6 +116,8 @@ void WorldInstance::resolve_contacts(double dt, const TickTasks& tasks) {
       if (!second || !second->alive || second == first) return;
       const auto* target = profile(second->id);
       if (!target || (!player_side && target->kind == EntityKind::player)) return;
+      if (target->kind == EntityKind::mob && !target->owner.valid() &&
+          target->rarity < Rarity::super && !in_fov(second->position, target->radius)) return;
       // Summons can request a squad callback before the geometry test. Keep
       // that order even for a near miss. All other sweeps are read-only.
       if (source.deferred_sweep() ||

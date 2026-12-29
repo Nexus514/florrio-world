@@ -58,12 +58,13 @@ void Sessions::publish_announcements(world::WorldInstance& instance) {
     const auto color = rarity_colors[mob.rarity];
     const auto here = wire::localized_notice("Chat/MobSpawnedHere", arguments, color);
     const auto elsewhere = wire::localized_notice("Chat/MobSpawnedSomewhere", arguments, color);
+    const auto* spawn_scope = squad_scope(&instance);
     for (const auto& [identity, weak] : by_identity_) {
       const auto recipient = weak.lock();
       if (!recipient || recipient->connections.empty()) continue;
-      const auto* location = social_world(*recipient);
+      auto* location = social_world(*recipient);
       if (!location || location->player_level(recipient->account) < spawn_notice_level) continue;
-      queue_social(*recipient, location == &instance ? here : elsewhere);
+      queue_social(*recipient, squad_scope(location) == spawn_scope ? here : elsewhere);
     }
   };
   const auto player_for = [&](core::AccountId account) -> std::shared_ptr<LogicalSession> {

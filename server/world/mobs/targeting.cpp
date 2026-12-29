@@ -160,7 +160,7 @@ void WorldInstance::collect_mob_targets(MobTargets& candidates) {
       const auto max = body->position + half_extents * scale;
       return core::Aabb{min.x, min.y, max.x, max.y};
     };
-    candidates.lod_views.push_back({bounds(1.25), bounds(2.5)});
+    candidates.lod_views.push_back({bounds(1.0), bounds(1.25), bounds(2.5)});
     if (const auto* flower = profile(player.body);
         player.phase == sim::PlayerPhase::alive && body->alive && flower) {
       candidates.player_targets.push_back({body, flower, stats.aggro_multiplier});
@@ -334,7 +334,6 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
       (value.idle == MobIdle::stationary && value.pursuit == MobPursuit::none) ||
       value.mechanic("immovable", 0) != 0;
   const bool accepts_honey = !friendly && !always_passive &&
-                             !(mob.mob == Mob::moth && brain.fled) &&
                              brain.honey_exposure_seconds < local_honey_immunity_exposure_seconds &&
                              !stationary_obstacle && value.aggro != MobAggro::npc &&
                              value.aggro != MobAggro::object && mob.mob != Mob::hornet &&
@@ -397,6 +396,9 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
       if (brain.shooter_special != ShooterSpecial::spin) {
         brain.special_until = 0;
         brain.shooter_special = ShooterSpecial::none;
+        brain.summon_remaining = 0;
+        brain.summon_next_at = 0;
+        brain.summon_interval = 0;
         if (brain.special_projectile.valid()) erase_entity(brain.special_projectile);
         brain.special_projectile = {};
       }
@@ -418,6 +420,9 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
     if (brain.shooter_special != ShooterSpecial::spin) {
       brain.special_until = 0;
       brain.shooter_special = ShooterSpecial::none;
+      brain.summon_remaining = 0;
+      brain.summon_next_at = 0;
+      brain.summon_interval = 0;
       if (brain.special_projectile.valid()) erase_entity(brain.special_projectile);
       brain.special_projectile = {};
     }
@@ -442,7 +447,9 @@ const sim::Body* WorldInstance::select_mob_target(MobTargets& candidates, core::
       const bool bulb_retained =
           mob.mob == Mob::moth && candidate && candidate->kind == EntityKind::player &&
           player_attracts_with_bulb(candidate->owner_life, body->position, mob.radius);
-      if (distance < retention || bulb_retained) {
+      const bool moth_flee_retained =
+          mob.mob == Mob::moth && brain.fled && candidate && candidate->kind == EntityKind::player;
+      if (distance < retention || bulb_retained || moth_flee_retained) {
         brain.memory_until = elapsed_ + aggro_memory;
       } else if (aggro_memory <= 0 || elapsed_ >= brain.memory_until) {
         record(event::MobDisengage{distance - target_radius}, entity, mob.owner_life, body->position);

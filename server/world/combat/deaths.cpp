@@ -104,6 +104,11 @@ void WorldInstance::settle_deaths(const TickTasks& tasks) {
       erase_entity(id);
       continue;  // Leech body segments never award independent loot or XP.
     }
+    // LOCAL: worm swallow interior map
+    if (value->mob == Mob::worm_guts) {
+      erase_entity(id);
+      continue;  // Worm Guts share the exterior Worm's HP and grant no independent loot/XP.
+    }
     auto* found = mob_brains_.find(id);
     if (found && found->tomb_open) {
       continue;
@@ -348,22 +353,34 @@ void WorldInstance::settle_deaths(const TickTasks& tasks) {
     const auto mob = value->mob;
     const auto rarity = value->rarity;
     const bool high_rarity = rarity >= Rarity::super;
-    // Eternal rewards every contributor who meets its lowered (1/3 of 1%) damage
-    // threshold; other high rarities cap individual qualifiers at thirty and
-    // lower rarities cap at eight.
-    const bool unlimited_places = rarity == Rarity::eternal;
-    const std::size_t places = high_rarity ? 30 : 8;
-    const double minimum_damage =
-        value->max_health * (rarity == Rarity::eternal ? (0.01 / 3.0)
-                                                       : (high_rarity ? 0.01 : 0.05));
-    std::vector<std::pair<core::AccountId, double>> ranked;
+    // Below Super (Common..Ultra): 15% per player/squad, capped at 4 players.
+    // Super+: 1% per player/squad, capped at 25 players (with a sole-damager fallback).
+    const std::size_t places = high_rarity ? 25 : 4;
+    const double minimum_damage = value->max_health * (high_rarity ? 0.01 : 0.15);
+    const bool squads_enabled = map_->map_id() != "hel" && !catalog_->rift_mode() &&
+                                (loot_squad_reader_ || squad_handler_);
+    const auto loot_squad_members = [&](core::AccountId account) {
+      std::vector<core::AccountId> members;
+      if (squads_enabled) {
+        members = loot_squad_reader_ ? loot_squad_reader_(account) : squad_for(account);
+      }
+      if (members.empty()) {
+        members.push_back(account);
+      }
+      return members;
+    };
     const auto& contributions = contributions_[id];
+    std::size_t positive_contributors = 0;
+    core::AccountId sole_contributor;
+    std::map<std::vector<core::AccountId>, double> group_totals;
     for (const auto& [account, contribution] : contributions) {
       const event::RewardContribution credit{account, contribution};
       if (mound_contributions_ && account.valid()) mound_contributions_->push_back(credit);
       record(credit, id, life, position);
-      if (contribution > 0 && contribution + 1e-9 >= minimum_damage) {
-        ranked.emplace_back(account, contribution);
+      if (account.valid() && contribution > 0) {
+        ++positive_contributors;
+        sole_contributor = account;
+        group_totals[loot_squad_members(account)] += contribution;
       }
     }
     if (high_rarity && !value->segment) {
@@ -372,10 +389,38 @@ void WorldInstance::settle_deaths(const TickTasks& tasks) {
                                ? contributions : super_damage_[id];
       core::AccountId top_contributor;
       double highest{};
+      double best_member_damage{};
+      std::map<std::vector<core::AccountId>,
+               std::pair<double, std::pair<core::AccountId, double>>>
+          squad_scores;
       for (const auto& [account, amount] : totals) {
-        if (amount > highest) {
-          highest = amount;
-          top_contributor = account;
+        if (!account.valid() || amount <= 0) continue;
+        std::vector<core::AccountId> key;
+        if (squad_handler_ && map_->map_id() != "hel" && !catalog_->rift_mode()) {
+          key = squad_for(account);
+        }
+        if (key.empty()) {
+          key.push_back(account);
+        }
+        auto& entry = squad_scores[key];
+        entry.first += amount;
+        if (amount > entry.second.second ||
+            (amount == entry.second.second &&
+             (!entry.second.first.valid() || account < entry.second.first))) {
+          entry.second = {account, amount};
+        }
+      }
+      for (const auto& [members, entry] : squad_scores) {
+        const double score = entry.first / static_cast<double>(members.size());
+        const auto& [lead_account, lead_damage] = entry.second;
+        if (score > highest ||
+            (score == highest &&
+             (lead_damage > best_member_damage ||
+              (lead_damage == best_member_damage &&
+               (!top_contributor.valid() || lead_account < top_contributor))))) {
+          highest = score;
+          best_member_damage = lead_damage;
+          top_contributor = lead_account;
         }
       }
       queue_chat(MobDefeatAnnouncement{{mob, rarity}, top_contributor});
@@ -384,27 +429,56 @@ void WorldInstance::settle_deaths(const TickTasks& tasks) {
         queue_chat(MobDamageAnnouncement{{mob, rarity}, account, amount});
       }
     }
-    // Loot, gallery and XP share the same contribution ranking and squad
-    // expansion, including dead or disconnected contributors.
-    const auto rank_winners = [places, unlimited_places](auto& scores) {
-      const auto winners = unlimited_places ? scores.size() : std::min(places, scores.size());
-      std::partial_sort(scores.begin(), scores.begin() + static_cast<std::ptrdiff_t>(winners),
-                        scores.end(), [](const auto& left, const auto& right) {
-                          return left.second != right.second ? left.second > right.second
-                                                             : left.first < right.first;
-                        });
-      scores.resize(winners);
+    // Loot, gallery and XP share the same qualification and player cap.
+    // A squad qualifies on combined damage, and if the cap splits a squad the
+    // highest-damage members of that squad take the remaining slots.
+    struct LootCandidate {
+      core::AccountId account;
+      double damage{};
+      double group_average{};
     };
-    rank_winners(ranked);
-    std::set<core::AccountId> recipients;
-    for (const auto& [account, amount] : ranked) {
-      recipients.insert(account);
-      if (map_->map_id() == "hel" || catalog_->rift_mode() ||
-          (!loot_squad_reader_ && !squad_handler_)) continue;
-      const auto members = loot_squad_reader_ ? loot_squad_reader_(account) : squad_for(account);
-      for (const auto member : members) {
-        if (players_.find_account(member)) recipients.insert(member);
+    std::vector<LootCandidate> eligible;
+    std::set<core::AccountId> seen_eligible;
+    for (const auto& [members, total_damage] : group_totals) {
+      if (total_damage <= 0 || total_damage + 1e-9 < minimum_damage) {
+        continue;
       }
+      const double average = total_damage / static_cast<double>(members.size());
+      for (const auto member : members) {
+        if (!member.valid() || !seen_eligible.insert(member).second) continue;
+        const auto found_damage = contributions.find(member);
+        const double individual =
+            found_damage != contributions.end() && found_damage->second > 0
+                ? found_damage->second
+                : 0.0;
+        if (individual <= 0 && !players_.find_account(member)) continue;
+        eligible.push_back({member, individual, average});
+      }
+    }
+    if (high_rarity && eligible.empty() && positive_contributors == 1 &&
+        sole_contributor.valid()) {
+      const auto found_damage = contributions.find(sole_contributor);
+      const double individual =
+          found_damage != contributions.end() ? found_damage->second : 0.0;
+      eligible.push_back({sole_contributor, individual, individual});
+    }
+    const auto winners = std::min(places, eligible.size());
+    std::partial_sort(
+        eligible.begin(), eligible.begin() + static_cast<std::ptrdiff_t>(winners),
+        eligible.end(), [](const auto& left, const auto& right) {
+          if (left.damage != right.damage) return left.damage > right.damage;
+          if (left.group_average != right.group_average) {
+            return left.group_average > right.group_average;
+          }
+          return left.account < right.account;
+        });
+    eligible.resize(winners);
+    std::vector<std::pair<core::AccountId, double>> ranked;
+    ranked.reserve(eligible.size());
+    std::set<core::AccountId> recipients;
+    for (const auto& candidate : eligible) {
+      ranked.emplace_back(candidate.account, candidate.damage);
+      recipients.insert(candidate.account);
     }
     // Centipede bodies have no exported stat/drop rows, but each segment earns
     // the same rewards as its head, including a body promoted after a cut.

@@ -232,6 +232,9 @@ struct MobBrain {
   double surface_at{};
   double trail_timer{};
   double summon_timer{};
+  int summon_remaining{};
+  double summon_next_at{};
+  double summon_interval{};
   double lightning_timer{};
   double teleport_timer{};
   double teleport_at{};

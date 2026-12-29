@@ -8,6 +8,7 @@
 #include "wire/shop.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace florr::app {
@@ -492,11 +493,25 @@ Sessions::TalentPresetsState Sessions::mutate_talent_preset(const std::string& i
                                    std::nullopt, false);
       }
     }
-    const auto locked = live && live->playing && live->world
-                            ? live->world->locked_bandage_slot(live->account)
-                            : std::nullopt;
-    const auto outcome = guests_.apply_talent_preset(
-        identity, slot, locked ? static_cast<std::uint32_t>(*locked + 1) : 0);
+    std::uint32_t min_slots = 0;
+    if (live && live->playing && live->world) {
+      if (const auto locked = live->world->locked_bandage_slot(live->account)) {
+        min_slots = std::max(min_slots, static_cast<std::uint32_t>(*locked + 1));
+      }
+      if (const auto* player = live->world->players().find_account(live->account);
+          player && player->phase == sim::PlayerPhase::alive) {
+        const auto slots = std::min<std::size_t>(guests_.equipment_slots(identity),
+                                                 live->equipment.size());
+        for (std::size_t s = 0; s < slots; ++s) {
+          const auto type = live->equipment[s].type;
+          if (type == world::client_petal(world::Petal::corruption) ||
+              type == world::client_petal(world::Petal::splitter)) {
+            min_slots = std::max(min_slots, static_cast<std::uint32_t>(s + 1));
+          }
+        }
+      }
+    }
+    const auto outcome = guests_.apply_talent_preset(identity, slot, min_slots);
     if (!outcome.committed) {
       response.ok = false;
       response.error = outcome.error.empty() ? "talent-preset-failed" : outcome.error;
@@ -517,6 +532,203 @@ Sessions::TalentPresetsState Sessions::mutate_talent_preset(const std::string& i
     return response;
   }
   return talent_presets_state(identity);
+}
+
+namespace {
+std::string encode_base64(std::span<const std::uint8_t> bytes) {
+  static constexpr char alphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve((bytes.size() + 2) / 3 * 4);
+  for (std::size_t i = 0; i < bytes.size(); i += 3) {
+    const std::uint32_t n = (static_cast<std::uint32_t>(bytes[i]) << 16) |
+                            (i + 1 < bytes.size() ? static_cast<std::uint32_t>(bytes[i + 1]) << 8 : 0) |
+                            (i + 2 < bytes.size() ? static_cast<std::uint32_t>(bytes[i + 2]) : 0);
+    out.push_back(alphabet[(n >> 18) & 63]);
+    out.push_back(alphabet[(n >> 12) & 63]);
+    out.push_back(i + 1 < bytes.size() ? alphabet[(n >> 6) & 63] : '=');
+    out.push_back(i + 2 < bytes.size() ? alphabet[n & 63] : '=');
+  }
+  return out;
+}
+
+std::optional<std::vector<std::uint8_t>> decode_base64(std::string_view input) {
+  auto value = [](char ch) -> int {
+    if (ch >= 'A' && ch <= 'Z') return ch - 'A';
+    if (ch >= 'a' && ch <= 'z') return ch - 'a' + 26;
+    if (ch >= '0' && ch <= '9') return ch - '0' + 52;
+    if (ch == '+' || ch == '-') return 62;
+    if (ch == '/' || ch == '_') return 63;
+    return -1;
+  };
+  std::string compact;
+  compact.reserve(input.size());
+  for (const char ch : input) {
+    if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') continue;
+    compact.push_back(ch);
+  }
+  if (compact.empty()) return std::nullopt;
+  // Accept unpadded base64url as well as standard padded base64.
+  while (!compact.empty() && compact.back() == '=') compact.pop_back();
+  if (compact.size() % 4 == 1 || compact.size() > 8192) return std::nullopt;
+  std::vector<std::uint8_t> out;
+  out.reserve(compact.size() * 3 / 4);
+  for (std::size_t i = 0; i < compact.size(); i += 4) {
+    const int a = value(compact[i]);
+    const int b = value(compact[i + 1]);
+    const int c = i + 2 < compact.size() ? value(compact[i + 2]) : -2;
+    const int d = i + 3 < compact.size() ? value(compact[i + 3]) : -2;
+    if (a < 0 || b < 0 || c == -1 || d == -1 || (c == -2 && d != -2)) {
+      return std::nullopt;
+    }
+    out.push_back(static_cast<std::uint8_t>((a << 2) | (b >> 4)));
+    if (c >= 0) out.push_back(static_cast<std::uint8_t>(((b & 15) << 4) | (c >> 2)));
+    if (d >= 0) out.push_back(static_cast<std::uint8_t>(((c & 3) << 6) | d));
+  }
+  return out;
+}
+
+std::vector<std::uint8_t> encode_loadouts_field(const std::vector<store::SavedLoadout>& loadouts) {
+  wire::Writer writer;
+  std::uint32_t previous{};
+  for (const auto& loadout : loadouts) {
+    const auto next = loadout.index + 1;
+    if (next <= previous || next > wire::limits::maximum_loadout_slots ||
+        !std::isfinite(loadout.zoom) || loadout.zoom < 0) {
+      continue;
+    }
+    writer.varuint((next - previous) xor wire::protocol::tags::xor_mask);
+    wire::Equipment slots{};
+    for (const auto& item : loadout.equipment) {
+      if (item.slot < slots.size()) {
+        slots[item.slot] = {item.type, static_cast<std::uint8_t>(item.rarity)};
+      }
+    }
+    for (const auto& item : slots) {
+      writer.varuint(item.type);
+      if (item.type) writer.u8(item.rarity);
+    }
+    writer.f32(loadout.zoom);
+    previous = next;
+  }
+  writer.varuint(wire::protocol::tags::end);
+  return std::move(writer.bytes);
+}
+
+std::optional<std::vector<wire::SavedLoadout>> decode_loadouts_blob(
+    std::span<const std::uint8_t> bytes) {
+  if (bytes.empty() || bytes.size() > 4096) return std::nullopt;
+  // 1. Canonical field-2 loadouts blob (cumulative XOR-1 tags + 20 descriptors + f32 zoom + 0).
+  try {
+    wire::Reader value(bytes);
+    std::vector<wire::SavedLoadout> loadouts;
+    std::uint32_t loadout_tag{};
+    for (;;) {
+      const auto step = value.varuint() xor wire::protocol::tags::xor_mask;
+      if (!step) break;
+      if (step > wire::limits::maximum_loadout_slots - loadout_tag) {
+        throw std::runtime_error("Invalid saved loadout index");
+      }
+      loadout_tag += step;
+      wire::SavedLoadout loadout;
+      loadout.index = loadout_tag - 1;
+      for (auto& item : loadout.equipment) {
+        item.type = value.varuint();
+        if (item.type) item.rarity = value.u8();
+      }
+      loadout.zoom = value.f32();
+      if (!std::isfinite(loadout.zoom) || loadout.zoom < 0) {
+        throw std::runtime_error("Invalid saved loadout zoom");
+      }
+      loadouts.push_back(loadout);
+    }
+    if (!value.empty()) throw std::runtime_error("Trailing saved loadouts");
+    return loadouts;
+  } catch (const std::exception&) {
+  }
+  // 2. Also accept a full player_settings payload (with or without leading command byte).
+  try {
+    std::span<const std::uint8_t> payload = bytes;
+    if (payload.size() > 1 && payload.front() == wire::protocol::server_command::settings) {
+      payload = payload.subspan(1);
+    }
+    auto parsed = wire::parse_player_settings(payload);
+    if (!parsed.loadouts.empty()) return std::move(parsed.loadouts);
+  } catch (const std::exception&) {
+  }
+  return std::nullopt;
+}
+}  // namespace
+
+Sessions::LoadoutsTransferState Sessions::export_loadouts(const std::string& identity) const {
+  LoadoutsTransferState result;
+  const auto saved = guests_.settings(identity);
+  auto loadouts = saved.loadouts;
+  std::sort(loadouts.begin(), loadouts.end(),
+            [](const auto& left, const auto& right) { return left.index < right.index; });
+  const auto encoded = encode_loadouts_field(loadouts);
+  result.count = loadouts.size();
+  result.data = encode_base64(encoded);
+  return result;
+}
+
+Sessions::LoadoutsTransferState Sessions::import_loadouts(const std::string& identity,
+                                                          std::string_view encoded) {
+  LoadoutsTransferState result;
+  const auto decoded = decode_base64(encoded);
+  if (!decoded) {
+    result.ok = false;
+    result.error = "invalid-loadouts";
+    return result;
+  }
+  const auto parsed = decode_loadouts_blob(*decoded);
+  if (!parsed || parsed->empty()) {
+    result.ok = false;
+    result.error = "invalid-loadouts";
+    return result;
+  }
+  const auto* catalog = world_ ? world_->catalog() : nullptr;
+  std::vector<store::SavedLoadout> loadouts;
+  loadouts.reserve(parsed->size());
+  for (const auto& saved : *parsed) {
+    store::SavedLoadout loadout;
+    loadout.index = saved.index;
+    loadout.zoom = saved.zoom;
+    for (std::uint32_t slot = 0; slot < saved.equipment.size(); ++slot) {
+      const auto& item = saved.equipment[slot];
+      if (!item.type) continue;
+      if (catalog) {
+        const auto type = world::petal_from_client(item.type);
+        const auto rarity = world::rarity_from_client(item.rarity);
+        if (!type || !rarity) {
+          result.ok = false;
+          result.error = "invalid-loadouts";
+          return result;
+        }
+      }
+      loadout.equipment.push_back({slot, item.type, item.rarity});
+    }
+    loadouts.push_back(std::move(loadout));
+  }
+  static std::atomic<std::uint64_t> import_counter{1};
+  const auto key = "loadout-import-" + std::to_string(import_counter.fetch_add(1));
+  const auto outcome =
+      guests_.save_settings(identity, key, loadouts, std::nullopt, std::nullopt, {});
+  if (!outcome.error.empty()) {
+    result.ok = false;
+    result.error = outcome.error;
+    return result;
+  }
+  if (const auto found = by_identity_.find(identity); found != by_identity_.end()) {
+    if (const auto live = found->second.lock(); live && live->reliable_credit()) {
+      auto command = wire::player_settings_command(stored_settings(guests_, *live));
+      live->pending_reliable_bytes += command.size();
+      live->pending_reliable.push_back({{++live->reliable_sequence, std::move(command)}});
+    }
+  }
+  auto exported = export_loadouts(identity);
+  exported.count = loadouts.size();
+  return exported;
 }
 
 void Sessions::refresh_admin_ban(const std::string& identity) {

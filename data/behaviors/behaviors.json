@@ -251,7 +251,7 @@
     "eggHatchSeconds": 1.0,
     "eggLayPauseSeconds": 0.3,
     "holeLeashDistance": 1100,
-    "soldierSummonCap": 20
+    "soldierSummonCap": 19
    }
   },
   "ant_hole": {
@@ -384,7 +384,7 @@
      "summon": "hornet",
      "trigger": "periodic",
      "count": 1,
-     "interval": 5.0,
+     "interval": 15.0,
      "minRarity": "super"
     }
    ],
@@ -427,7 +427,7 @@
     "aggroRadiusPerRadius": 12,
     "aggroIncludesTargetRadius": 1,
     "movementResponse": 10,
-    "maxSummons": 2,
+    "maxSummons": 7,
     "summonerFollowDistance": 220,
     "missileRecoil": 400,
     "fastFireIntervalScale": 0.65,
@@ -436,7 +436,7 @@
     "specialRecoilVariation": 0.2,
     "specialRecoil": 400,
     "specialIntervalMaxSeconds": 15,
-    "summonWindupSeconds": 0.8,
+    "summonWindupSeconds": 2,
     "specialSpinSeconds": 5,
     "specialIntervalSeconds": 10,
     "strafeSpeedScale": 0,
@@ -1221,7 +1221,7 @@
     "Corruption conversion and its stat changes remain unresolved."
    ],
    "mechanics": {
-    "lifespanSeconds": 180,
+    "lifespanSeconds": 600,
     "reverseAtWall": 1,
     "chaseSpeed": 300,
     "idleSpeed": 100,
@@ -2020,7 +2020,7 @@
      "summon": "wasp",
      "trigger": "periodic",
      "count": 1,
-     "interval": 5.0,
+     "interval": 15.0,
      "minRarity": "super"
     }
    ],
@@ -2060,14 +2060,14 @@
     "aggroMemorySeconds": 0,
     "movementResponse": 8,
     "standoff": 500,
-    "maxSummons": 2,
+    "maxSummons": 7,
     "missileRecoil": 400,
     "specialWindupSeconds": 2,
     "specialSpinRadiansPerSecond": 3,
     "specialRecoilVariation": 0.2,
     "specialRecoil": 400,
     "specialIntervalMaxSeconds": 15,
-    "summonWindupSeconds": 0.8,
+    "summonWindupSeconds": 2,
     "specialSpinSeconds": 5,
     "specialIntervalSeconds": 10,
     "missileCurveAmplitude": 1,
@@ -2442,14 +2442,15 @@
     "aggroRadiusPerRadius": 9.25,
     "movementResponse": 8,
     "wanderPauseChance": 0,
-    "surfaceSeconds": 1.5,
+    "surfaceSeconds": 2.5,
+    "surfaceWindupSeconds": 1.0,
     "burrowSeconds": 2.0
    }
   },
   "worm_guts": {
-   "aggro": "aggressive",
+   "aggro": "passive",
    "idle": "stationary",
-   "pursuit": "segment",
+   "pursuit": "none",
    "speedClass": "moderate",
    "family": "worm",
    "summary": "Stationary internal body of a Super+ Worm that redirects all damage it receives to the Worm it belongs to.",
@@ -2535,7 +2536,7 @@
      "summon": "wasp_mecha",
      "trigger": "periodic",
      "count": 1,
-     "interval": 5.0,
+     "interval": 15.0,
      "minRarity": "super"
     }
    ],
@@ -2590,7 +2591,7 @@
     "wanderMinSeconds": 4,
     "wanderMaxSeconds": 8,
     "standoff": 500,
-    "maxSummons": 2,
+    "maxSummons": 7,
     "missileRecoil": 200,
     "fastFireIntervalScale": 1,
     "specialWindupSeconds": 2,
@@ -2598,7 +2599,7 @@
     "specialRecoilVariation": 0.2,
     "specialRecoil": 400,
     "specialIntervalMaxSeconds": 15,
-    "summonWindupSeconds": 0.8,
+    "summonWindupSeconds": 2,
     "specialSpinSeconds": 5,
     "specialIntervalSeconds": 10,
     "missileReloadDelay": 0.5,
@@ -2784,7 +2785,10 @@
     "aura radius per rarity",
     "The native open flag stays latched after first damage throughout observed life; off-screen resets are not measured",
     "aura falloff with distance (page only says damage fades over distance)"
-   ]
+   ],
+   "mechanics": {
+    "auraRadiusPerRadius": 3.3031
+   }
   },
   "beetle_mummy": {
    "aggro": "aggressive",
@@ -2828,7 +2832,6 @@
   },
   "beetle_pharaoh": {
    "aggro": "aggressive",
-   "aggroMinRarity": "super",
    "idle": "wander",
    "pursuit": "direct",
    "speedClass": "moderately_fast",
@@ -2986,8 +2989,8 @@
    ],
    "mechanics": {
     "flySpawnIntervalSeconds": 10,
-    "maxConcurrentFlies": 3,
-    "maxTotalFlies": 6,
+    "maxConcurrentFlies": 5,
+    "maxTotalFlies": 5,
     "deathFlyChance": 0.5
    }
   },
@@ -3685,9 +3688,8 @@
    "ability": "radiation",
    "activation": "always",
    "params": {
-    "radius": 750,
-    "tickScale": 1.0,
-    "launchImpulse": 2200
+    "radius": 1500,
+    "tickScale": 1.0
    },
    "summary": "Radiation aura affecting its owner's flower and wild mobs.",
    "notes": "While alive, Uranium poisons wild mobs in a large radius, including underground mobs such as Worm and through walls, and the owner's flower. Damage falls off with distance from the petal. The requested server rules exclude every foreign flower and all owned summons, including Hel; the wiki's other-flower multiplier is not used. All neutral mobs in range except Sandstorm, Bubble, Cactus, Bush, Dandelion, Barrel, Rock and Sponge are made aggressive. Dropped Uranium retains its orbit inertia and continues radiating after removal from the loadout. Radius750 is a local fit of Desert-2 first-life health and distance samples, not a decoded server constant.",

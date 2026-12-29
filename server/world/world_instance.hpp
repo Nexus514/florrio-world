@@ -310,6 +310,23 @@ class WorldInstance {
   void complete_termite_mound(core::EntityId mound,
                               const std::map<core::AccountId, double>& contributions);
   void credit_diggers(const std::map<core::AccountId, double>& contributions);
+  // LOCAL: worm swallow interior map
+  struct WormSwallow {
+    core::EntityId worm;
+    core::AccountId account;
+    core::ConnectionId connection;
+    core::LifeId life;
+  };
+  [[nodiscard]] std::vector<WormSwallow> take_worm_swallows() {
+    return std::exchange(pending_worm_swallows_, {});
+  }
+  bool populate_worm_interior(Rarity rarity, double worm_health, double worm_max_health,
+                              double fallback_poison_dps);
+  [[nodiscard]] std::optional<core::Vec2> worm_interior_landing(core::AccountId account);
+  double take_worm_guts_damage(std::map<core::AccountId, double>& contribution_deltas);
+  void sync_worm_guts_health(double health);
+  void apply_worm_guts_damage(core::EntityId worm, double damage,
+                              const std::map<core::AccountId, double>& contribution_deltas);
   [[nodiscard]] const CheckpointProgress* checkpoint_progress(core::AccountId account) const;
   void restore_checkpoint(core::AccountId account, const CheckpointProgress& progress);
   void clear_checkpoint(core::AccountId account) { checkpoints_.erase(account); }
@@ -329,6 +346,7 @@ class WorldInstance {
   [[nodiscard]] bool can_see_ghost_life(core::LifeId life, const EntityProfile& target) const;
   [[nodiscard]] bool can_see_ghost(core::AccountId account, const EntityProfile& target) const;
   [[nodiscard]] int absorb_charges(core::LifeId life) const;
+  void clear_damage_credit(core::AccountId account);
   void set_combat_rules(const CombatRules& rules);
   // nullopt keeps this batch in flight. Poll with the same defeat prefix or
   // an empty pickup span (drop pointers are valid only during submission).
@@ -879,6 +897,11 @@ class WorldInstance {
   CombatRules combat_rules_;
   sim::EntityTable<EntityProfile> profiles_;
   std::set<core::EntityId> termite_mound_ids_;
+  std::vector<WormSwallow> pending_worm_swallows_;
+  std::vector<core::EntityId> worm_guts_ids_;
+  std::map<core::EntityId, std::map<core::AccountId, double>> worm_guts_last_contributions_;
+  double worm_poison_dps_{};
+  double worm_synced_health_{};
   sim::EntityTable<MobBrain> mob_brains_;
   EntityQuery* entity_query_{};
   std::map<core::LifeId, PlayerStats> stats_;
@@ -1025,13 +1048,26 @@ class WorldInstance {
   };
   mutable std::optional<InterestGrid> interest_grid_;
   mutable InterestIndex interest_index_state_{InterestIndex::unavailable};
+  static constexpr std::size_t spawn_slot_weight_scale = 10;
+  [[nodiscard]] static constexpr std::size_t spawn_slot_weight_tenths(Rarity rarity) noexcept {
+    switch (rarity) {
+      case Rarity::super:
+      case Rarity::eternal:
+      case Rarity::unique:
+        return 1000;  // 100.0
+      default:
+        return 10;  // 1.0
+    }
+  }
   struct SpawnSlot {
     const MapSpawnArea* area{};
     double next_spawn{};
     std::size_t capacity{};
     std::size_t population{};
+    std::size_t population_weight_tenths{};
     std::uint64_t attempted_positions{};
     std::uint64_t successful_spawns{};
+    std::uint64_t unloaded_despawns{};
     std::uint64_t blocked_attempts{}, unsupported_spawns{}, rare_spawns{};
     std::array<double, client_rarity(Rarity::super) + 1> rarity_weights{};
   };

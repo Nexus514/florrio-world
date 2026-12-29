@@ -577,7 +577,8 @@ std::string WorldInstance::digest() const {
   out << "rng " << rng_.seed() << ' ' << rng_.draws(core::RngStream::ecology) << ' '
       << rng_.draws(core::RngStream::effects) << '\n';
   for (const auto& slot : spawn_slots_) {
-    out << "spawn " << slot.population << ' ' << slot.next_spawn << '\n';
+    out << "spawn " << slot.population << ' ' << slot.population_weight_tenths << ' '
+        << slot.next_spawn << '\n';
   }
   return out.str();
 }

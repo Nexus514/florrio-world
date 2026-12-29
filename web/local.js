@@ -788,9 +788,13 @@
               onChannelDrawn(this, role, trimmed, box, scale);
             }
           } else {
+            let entries = offscreenLabels.get(this.canvas);
+            if (role === undefined && (!entries || entries.length === 0)) {
+              if (entries) offscreenLabels.delete(this.canvas);
+              return result;
+            }
             const fontSize = parseFontSize(this.font);
             const box = measureTextBox(this, trimmed, x, y, fontSize);
-            let entries = offscreenLabels.get(this.canvas);
             if (entries) {
               if (this.canvas.width <= 256 && this.canvas.height <= 64) {
                 entries.length = 0;
@@ -2234,12 +2238,18 @@
         }
 
         // Offscreen canvas path (handles both per-string sprite caches and panel offscreens).
-        const fontSize = parseFontSize(this.font);
-        const box = measureBox(this, trimmed, x, y, fontSize);
         const isSmallCache = this.canvas.width <= 320 && this.canvas.height <= 80;
         const headerMatch = matchMembersHeader(trimmed);
         const suffix = matchLeaderSuffix(trimmed);
         const isLeaveButton = leaveButtonLabels.has(trimmed);
+        const lower = trimmed.toLowerCase();
+        const isRowName = guildState.inGuild && memberNameMap.has(lower);
+        const trackRowNames = !isSmallCache && guildState.inGuild;
+        if (!headerMatch && !suffix && !isLeaveButton && !(isFill && isRowName) && !trackRowNames) {
+          return origFn.call(this, rawText, x, y, ...rest);
+        }
+        const fontSize = parseFontSize(this.font);
+        const box = measureBox(this, trimmed, x, y, fontSize);
 
         if (!isSmallCache && guildState.inGuild) {
           let rowList = offscreenRowNames.get(this.canvas);
@@ -2269,10 +2279,7 @@
         const res = origFn.call(this, rawText, x, y, ...rest);
         if (!isFill) return res;
 
-        const lower = trimmed.toLowerCase();
-        const isShortLabel = isSmallCache && trimmed.length >= 1 && trimmed.length <= 32;
-        const isRowName = guildState.inGuild && memberNameMap.has(lower);
-        if (headerMatch || suffix || isLeaveButton || isRowName || isShortLabel) {
+        if (headerMatch || suffix || isLeaveButton || isRowName) {
           let list = offscreenTexts.get(this.canvas);
           if (!list) {
             list = [];
@@ -2571,6 +2578,23 @@
         equipDrops: 'Equip drops',
         autoSwitch: 'Auto-switch talents',
         hideDrops: 'Hide drops below Legendary',
+        exportLoadouts: 'Export Loadouts',
+        importLoadouts: 'Import Loadouts',
+        exportPrompt: 'Copy your loadouts string:',
+        importPrompt: 'Paste exported loadouts string:',
+        copiedMsg: (n) => `Exported ${n} loadout(s) (copied)`,
+        importedMsg: (n) => `Imported ${n} loadout(s)`,
+        invalidMsg: 'Invalid loadout string',
+        errorMsg: 'Loadout transfer failed',
+        copyAccountId: 'Copy Account ID',
+        loadAccountId: 'Load Account ID',
+        copyAccountPrompt: 'Copy your Account ID (keep it private!):',
+        loadAccountPrompt: 'Paste your Account ID (64-char code or token link):',
+        accountCopiedMsg: 'Account ID copied (keep it private!)',
+        accountInvalidMsg: 'Invalid Account ID',
+        accountNotFoundMsg: 'Account ID not found',
+        accountLoadingMsg: 'Loading account...',
+        accountErrorMsg: 'Could not verify Account ID',
         presetTitle: (n) => `Talent Preset ${n}`,
         savedHint: (c) => `${c} talents · Click: Load · Right-click: Save`,
         emptyHint: 'Empty · Click to save current talents',
@@ -2585,6 +2609,23 @@
         equipDrops: '自动装备掉落物',
         autoSwitch: '联动切换天赋',
         hideDrops: '隐藏传奇以下花瓣掉落',
+        exportLoadouts: '导出配装',
+        importLoadouts: '导入配装',
+        exportPrompt: '复制配装编码：',
+        importPrompt: '粘贴配装编码：',
+        copiedMsg: (n) => `已导出 ${n} 套配装（已复制）`,
+        importedMsg: (n) => `已导入 ${n} 套配装`,
+        invalidMsg: '配装编码无效',
+        errorMsg: '配装同步失败',
+        copyAccountId: '复制账号ID',
+        loadAccountId: '加载账号ID',
+        copyAccountPrompt: '复制你的账号ID（请勿泄露给他人）：',
+        loadAccountPrompt: '粘贴账号ID（64位代码或令牌链接）：',
+        accountCopiedMsg: '已复制账号ID（请勿泄露给他人）',
+        accountInvalidMsg: '账号ID格式无效',
+        accountNotFoundMsg: '未找到该账号ID',
+        accountLoadingMsg: '正在切换账号...',
+        accountErrorMsg: '账号ID验证失败',
         presetTitle: (n) => `天赋预设 ${n}`,
         savedHint: (c) => `已存 ${c} 项 · 左键加载 / 右键覆盖保存`,
         emptyHint: '空槽位 · 点击保存当前天赋',
@@ -2599,6 +2640,23 @@
         equipDrops: '裝備掉落物',
         autoSwitch: '連動切換天賦',
         hideDrops: '隱藏傳奇以下花瓣掉落',
+        exportLoadouts: '匯出配裝',
+        importLoadouts: '匯入配裝',
+        exportPrompt: '複製配裝編碼：',
+        importPrompt: '貼上配裝編碼：',
+        copiedMsg: (n) => `已匯出 ${n} 套配裝（已複製）`,
+        importedMsg: (n) => `已匯入 ${n} 套配裝`,
+        invalidMsg: '配裝編碼無效',
+        errorMsg: '配裝同步失敗',
+        copyAccountId: '複製帳號ID',
+        loadAccountId: '載入帳號ID',
+        copyAccountPrompt: '複製你的帳號ID（請勿洩露給他人）：',
+        loadAccountPrompt: '貼上帳號ID（64位代碼或權杖連結）：',
+        accountCopiedMsg: '已複製帳號ID（請勿洩露給他人）',
+        accountInvalidMsg: '帳號ID格式無效',
+        accountNotFoundMsg: '找不到該帳號ID',
+        accountLoadingMsg: '正在切換帳號...',
+        accountErrorMsg: '帳號ID驗證失敗',
         presetTitle: (n) => `天賦預設 ${n}`,
         savedHint: (c) => `已存 ${c} 項 · 左鍵載入 / 右鍵覆蓋保存`,
         emptyHint: '空槽位 · 點擊保存目前天賦',
@@ -2613,6 +2671,23 @@
         equipDrops: '拾得物を装備する',
         autoSwitch: '装備切替時にタレント連動',
         hideDrops: 'レジェンダリー未満の花びらドロップを非表示',
+        exportLoadouts: '装備を出力',
+        importLoadouts: '装備を取込',
+        exportPrompt: '装備文字列をコピー:',
+        importPrompt: '装備文字列を貼り付け:',
+        copiedMsg: (n) => `${n}件の装備をコピーしました`,
+        importedMsg: (n) => `${n}件の装備を取り込みました`,
+        invalidMsg: '無効な装備文字列です',
+        errorMsg: '装備の通信に失敗しました',
+        copyAccountId: 'アカウントIDをコピー',
+        loadAccountId: 'アカウントIDを読込',
+        copyAccountPrompt: 'アカウントIDをコピー（他人に共有しないでください）:',
+        loadAccountPrompt: 'アカウントID（64文字またはトークンURL）を貼り付け:',
+        accountCopiedMsg: 'アカウントIDをコピーしました',
+        accountInvalidMsg: '無効なアカウントIDです',
+        accountNotFoundMsg: 'アカウントIDが見つかりません',
+        accountLoadingMsg: 'アカウント切替中...',
+        accountErrorMsg: 'アカウントIDの確認に失敗しました',
         presetTitle: (n) => `能力プリセット ${n}`,
         savedHint: (c) => `${c}件保存 · 左クリック:適用 / 右クリック:保存`,
         emptyHint: '空き · クリックで現在の能力を保存',
@@ -2627,6 +2702,23 @@
         equipDrops: 'Equipar drops',
         autoSwitch: 'Trocar talentos com loadout',
         hideDrops: 'Esconder drops abaixo de Lendário',
+        exportLoadouts: 'Exportar Loadouts',
+        importLoadouts: 'Importar Loadouts',
+        exportPrompt: 'Copie o código dos loadouts:',
+        importPrompt: 'Cole o código dos loadouts:',
+        copiedMsg: (n) => `${n} loadout(s) copiado(s)`,
+        importedMsg: (n) => `${n} loadout(s) importado(s)`,
+        invalidMsg: 'Código de loadout inválido',
+        errorMsg: 'Falha ao transferir loadouts',
+        copyAccountId: 'Copiar ID da Conta',
+        loadAccountId: 'Carregar ID da Conta',
+        copyAccountPrompt: 'Copie seu ID da Conta (mantenha em segredo!):',
+        loadAccountPrompt: 'Cole seu ID da Conta (64 caracteres ou link):',
+        accountCopiedMsg: 'ID da Conta copiado (mantenha em segredo!)',
+        accountInvalidMsg: 'ID da Conta inválido',
+        accountNotFoundMsg: 'ID da Conta não encontrado',
+        accountLoadingMsg: 'Carregando conta...',
+        accountErrorMsg: 'Falha ao verificar ID da Conta',
         presetTitle: (n) => `Preset de Talentos ${n}`,
         savedHint: (c) => `${c} talentos · Clique: Carregar · Direito: Salvar`,
         emptyHint: 'Vazio · Clique para salvar talentos atuais',
@@ -2641,6 +2733,23 @@
         equipDrops: 'Надевать подобранные лепестки',
         autoSwitch: 'Авто-смена талантов',
         hideDrops: 'Скрыть дроп ниже Легендарного',
+        exportLoadouts: 'Экспорт наборов',
+        importLoadouts: 'Импорт наборов',
+        exportPrompt: 'Скопируйте код наборов:',
+        importPrompt: 'Вставьте код наборов:',
+        copiedMsg: (n) => `Скопировано наборов: ${n}`,
+        importedMsg: (n) => `Импортировано наборов: ${n}`,
+        invalidMsg: 'Неверный код наборов',
+        errorMsg: 'Ошибка обмена наборами',
+        copyAccountId: 'Копировать ID',
+        loadAccountId: 'Загрузить ID',
+        copyAccountPrompt: 'Скопируйте ID аккаунта (храните в секрете!):',
+        loadAccountPrompt: 'Вставьте ID аккаунта (64 символа или ссылку):',
+        accountCopiedMsg: 'ID аккаунта скопирован',
+        accountInvalidMsg: 'Неверный ID аккаунта',
+        accountNotFoundMsg: 'ID аккаунта не найден',
+        accountLoadingMsg: 'Загрузка аккаунта...',
+        accountErrorMsg: 'Ошибка проверки ID аккаунта',
         presetTitle: (n) => `Пресет талантов ${n}`,
         savedHint: (c) => `${c} талантов · ЛКМ: Загрузить / ПКМ: Сохранить`,
         emptyHint: 'Пусто · Нажмите для сохранения',
@@ -2655,6 +2764,23 @@
         equipDrops: 'Tự động trang bị',
         autoSwitch: 'Tự đổi thiên phú theo bộ',
         hideDrops: 'Ẩn cánh hoa dưới Truyền Thuyết',
+        exportLoadouts: 'Xuất bộ trang bị',
+        importLoadouts: 'Nhập bộ trang bị',
+        exportPrompt: 'Sao chép mã bộ trang bị:',
+        importPrompt: 'Dán mã bộ trang bị:',
+        copiedMsg: (n) => `Đã sao chép ${n} bộ trang bị`,
+        importedMsg: (n) => `Đã nhập ${n} bộ trang bị`,
+        invalidMsg: 'Mã bộ trang bị không hợp lệ',
+        errorMsg: 'Lỗi đồng bộ bộ trang bị',
+        copyAccountId: 'Sao chép ID',
+        loadAccountId: 'Nạp ID tài khoản',
+        copyAccountPrompt: 'Sao chép ID tài khoản (giữ bí mật!):',
+        loadAccountPrompt: 'Dán ID tài khoản (64 ký tự hoặc liên kết token):',
+        accountCopiedMsg: 'Đã sao chép ID tài khoản',
+        accountInvalidMsg: 'ID tài khoản không hợp lệ',
+        accountNotFoundMsg: 'Không tìm thấy ID tài khoản',
+        accountLoadingMsg: 'Đang chuyển tài khoản...',
+        accountErrorMsg: 'Lỗi xác minh ID tài khoản',
         presetTitle: (n) => `Bộ Thiên Phú ${n}`,
         savedHint: (c) => `${c} điểm · Nhấn: Nạp / Chuột phải: Lưu`,
         emptyHint: 'Trống · Nhấn để lưu thiên phú hiện tại',
@@ -2834,6 +2960,168 @@
       }
     };
 
+    let loadoutStatusText = '';
+    let loadoutStatusError = false;
+    let loadoutStatusUntil = 0;
+
+    const setLoadoutStatus = (text, isError = false) => {
+      loadoutStatusText = text;
+      loadoutStatusError = isError;
+      loadoutStatusUntil = performance.now() + 3500;
+    };
+
+    const exportLoadouts = async () => {
+      const token = readToken();
+      const entry = i18nByLang.get(activeLang) || settingsI18n[0];
+      if (!token) {
+        setLoadoutStatus(entry.errorMsg, true);
+        return null;
+      }
+      try {
+        const resp = await fetch('/world/accounts/loadouts', {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store',
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || typeof data?.data !== 'string') {
+          setLoadoutStatus(entry.errorMsg, true);
+          return null;
+        }
+        const count = Number(data.count) || 0;
+        let copied = false;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          try {
+            await navigator.clipboard.writeText(data.data);
+            copied = true;
+          } catch {
+            copied = false;
+          }
+        }
+        if (!copied && typeof window.prompt === 'function') {
+          window.prompt(entry.exportPrompt, data.data);
+        }
+        setLoadoutStatus(entry.copiedMsg(count), false);
+        return data.data;
+      } catch {
+        setLoadoutStatus(entry.errorMsg, true);
+        return null;
+      }
+    };
+
+    const importLoadouts = async (provided) => {
+      const token = readToken();
+      const entry = i18nByLang.get(activeLang) || settingsI18n[0];
+      if (!token) {
+        setLoadoutStatus(entry.errorMsg, true);
+        return { ok: false };
+      }
+      const raw = typeof provided === 'string'
+        ? provided
+        : (typeof window.prompt === 'function' ? window.prompt(entry.importPrompt, '') : null);
+      if (raw === null) return { cancelled: true };
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        setLoadoutStatus(entry.invalidMsg, true);
+        return { ok: false };
+      }
+      try {
+        const resp = await fetch('/world/accounts/loadouts', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ data: trimmed }),
+          cache: 'no-store',
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data?.ok) {
+          setLoadoutStatus(resp.status === 400 ? entry.invalidMsg : entry.errorMsg, true);
+          return { ok: false, error: data?.error || 'invalid-loadouts' };
+        }
+        setLoadoutStatus(entry.importedMsg(Number(data.count) || 0), false);
+        return data;
+      } catch {
+        setLoadoutStatus(entry.errorMsg, true);
+        return { ok: false };
+      }
+    };
+
+    const copyAccountId = async () => {
+      const token = readToken();
+      const entry = i18nByLang.get(activeLang) || settingsI18n[0];
+      if (!token) {
+        setLoadoutStatus(entry.accountErrorMsg, true);
+        return null;
+      }
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(token);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied && typeof window.prompt === 'function') {
+        window.prompt(entry.copyAccountPrompt, token);
+      }
+      setLoadoutStatus(entry.accountCopiedMsg, false);
+      return token;
+    };
+
+    const parseAccountToken = (raw) => {
+      const trimmed = String(raw || '').trim();
+      if (/^[0-9a-f]{64}$/i.test(trimmed)) return trimmed.toLowerCase();
+      try {
+        const parsed = new URL(trimmed, window.location.origin);
+        const param = parsed.searchParams.get('token');
+        if (typeof param === 'string' && /^[0-9a-f]{64}$/i.test(param)) {
+          return param.toLowerCase();
+        }
+      } catch {}
+      return '';
+    };
+
+    const loadAccountId = async (provided) => {
+      const entry = i18nByLang.get(activeLang) || settingsI18n[0];
+      const raw = typeof provided === 'string'
+        ? provided
+        : (typeof window.prompt === 'function' ? window.prompt(entry.loadAccountPrompt, '') : null);
+      if (raw === null) return { cancelled: true };
+      const token = parseAccountToken(raw);
+      if (!token) {
+        setLoadoutStatus(entry.accountInvalidMsg, true);
+        return { ok: false, error: 'invalid-token' };
+      }
+      try {
+        const resp = await fetch('/world/accounts/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+          cache: 'no-store',
+        });
+        if (!resp.ok) {
+          setLoadoutStatus(
+            resp.status === 401 ? entry.accountNotFoundMsg : entry.accountErrorMsg,
+            true,
+          );
+          return { ok: false, error: resp.status === 401 ? 'not-found' : 'verify-failed' };
+        }
+        try {
+          window.localStorage?.setItem('cp6_player_id', token);
+        } catch {}
+        setLoadoutStatus(entry.accountLoadingMsg, false);
+        const target = new URL(window.location.href);
+        target.searchParams.set('token', token);
+        window.location.assign(target.toString());
+        return { ok: true, token };
+      } catch {
+        setLoadoutStatus(entry.accountErrorMsg, true);
+        return { ok: false, error: 'network-error' };
+      }
+    };
+
     let reentrant = false;
     let pointerOnCanvas = false;
     let pointerX = -1;
@@ -3009,8 +3297,16 @@
       const u = Math.max(0.4, fontSize / 15);
       const row1Cy = equipBox.cy + rowStep;
       const row2Cy = equipBox.cy + rowStep * 2;
-      const bottomPad = Math.max(16 * u, rowStep * 0.52);
-      const newBottom = row2Cy + cbOuter / 2 + bottomPad;
+      const btnFontSize = Math.max(10, fontSize * 0.88);
+      const btnH = Math.max(20 * u, cbOuter * 1.15);
+      const btnGap = Math.max(6 * u, 8 * u);
+      const btnRowGap = Math.max(6 * u, 7 * u);
+      const btnTop = row2Cy + cbOuter / 2 + Math.max(10 * u, rowStep * 0.34);
+      const acctBtnTop = btnTop + btnH + btnRowGap;
+      const showStatus = Boolean(loadoutStatusText && now < loadoutStatusUntil);
+      const statusH = showStatus ? Math.max(13 * u, btnFontSize * 1.3) : 0;
+      const bottomPad = Math.max(14 * u, rowStep * 0.45);
+      const newBottom = acctBtnTop + btnH + statusH + bottomPad;
 
       reentrant = true;
       try {
@@ -3040,10 +3336,19 @@
           ctx.measureText(entry.autoSwitch).width,
           ctx.measureText(entry.hideDrops).width,
         );
+        ctx.font = `700 ${btnFontSize}px Game, Ubuntu, Microsoft YaHei, sans-serif`;
+        const exportW = ctx.measureText(entry.exportLoadouts).width + 18 * u;
+        const importW = ctx.measureText(entry.importLoadouts).width + 18 * u;
+        const copyIdW = ctx.measureText(entry.copyAccountId).width + 18 * u;
+        const loadIdW = ctx.measureText(entry.loadAccountId).width + 18 * u;
+        const btnsTotalW = Math.max(exportW + btnGap + importW, copyIdW + btnGap + loadIdW);
+        ctx.font = `700 ${labelFontSize}px Game, Ubuntu, Microsoft YaHei, sans-serif`;
+
         const panelLeft = panel ? panel.left : Math.max(4, cbCx - cbOuter * 1.45);
+        const btnLeft = cbCx - cbOuter / 2;
         const panelRight = panel
-          ? Math.max(panel.right, equipBox.left + maxLabelW + 18 * u)
-          : equipBox.left + maxLabelW + 26 * u;
+          ? Math.max(panel.right, equipBox.left + maxLabelW + 18 * u, btnLeft + btnsTotalW + 18 * u)
+          : Math.max(equipBox.left + maxLabelW + 26 * u, btnLeft + btnsTotalW + 18 * u);
         const oldBottom = panel ? panel.bottom : equipBox.cy + cbOuter * 0.95;
         const strokeW = panel && panel.lineWidth > 0 ? panel.lineWidth : Math.max(4, 5 * u);
         const halfStroke = strokeW / 2;
@@ -3118,9 +3423,71 @@
           };
         };
 
+        const drawLoadoutButton = (key, x, y, w, h, label, fillBase, fillHover, strokeColor) => {
+          const hovered = pointerOnCanvas && pointerX >= x && pointerX <= x + w &&
+            pointerY >= y && pointerY <= y + h;
+          roundedPath(ctx, x, y, w, h, Math.max(3, 4 * u));
+          ctx.fillStyle = hovered ? fillHover : fillBase;
+          ctx.fill();
+          ctx.lineWidth = Math.max(2, 2.5 * u);
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = strokeColor;
+          ctx.stroke();
+          ctx.font = `700 ${btnFontSize}px Game, Ubuntu, Microsoft YaHei, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = Math.max(1.5, btnFontSize * 0.16);
+          ctx.strokeStyle = '#000000';
+          ctx.strokeText(label, x + w / 2, y + h / 2 + 0.5 * u);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(label, x + w / 2, y + h / 2 + 0.5 * u);
+          return { key, left: x, top: y, right: x + w, bottom: y + h, time: now };
+        };
+
+        const innerW = Math.max(btnsTotalW, panelRight - btnLeft - (btnLeft - panelLeft));
+        const extraLoadout = Math.max(0, (innerW - (exportW + btnGap + importW)) / 2);
+        const drawExportW = exportW + extraLoadout;
+        const drawImportW = importW + extraLoadout;
+        const exportBtn = drawLoadoutButton(
+          'exportLoadouts', btnLeft, btnTop, drawExportW, btnH,
+          entry.exportLoadouts, '#6a9e5f', '#7cb370', '#4f7a46',
+        );
+        const importBtn = drawLoadoutButton(
+          'importLoadouts', btnLeft + drawExportW + btnGap, btnTop, drawImportW, btnH,
+          entry.importLoadouts, '#5a8ab0', '#6d9ec5', '#436887',
+        );
+        const extraAcct = Math.max(0, (innerW - (copyIdW + btnGap + loadIdW)) / 2);
+        const drawCopyIdW = copyIdW + extraAcct;
+        const drawLoadIdW = loadIdW + extraAcct;
+        const copyIdBtn = drawLoadoutButton(
+          'copyAccountId', btnLeft, acctBtnTop, drawCopyIdW, btnH,
+          entry.copyAccountId, '#e3b536', '#efc44c', '#b7922b',
+        );
+        const loadIdBtn = drawLoadoutButton(
+          'loadAccountId', btnLeft + drawCopyIdW + btnGap, acctBtnTop, drawLoadIdW, btnH,
+          entry.loadAccountId, '#5d979c', '#6da9ae', '#4b7a7e',
+        );
+
+        if (showStatus) {
+          const statusFontSize = Math.max(9.5, btnFontSize * 0.88);
+          const statusCy = acctBtnTop + btnH + statusH * 0.62;
+          ctx.font = `700 ${statusFontSize}px Game, Ubuntu, Microsoft YaHei, sans-serif`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = Math.max(1.2, statusFontSize * 0.16);
+          ctx.strokeStyle = '#000000';
+          ctx.strokeText(loadoutStatusText, btnLeft, statusCy);
+          ctx.fillStyle = loadoutStatusError ? '#ffb0b0' : '#d8ffcf';
+          ctx.fillText(loadoutStatusText, btnLeft, statusCy);
+        }
+
         settingsRows = [
           drawRow('autoSwitchTalents', row1Cy, autoSwitchProgress, entry.autoSwitch),
           drawRow('hideLowRarityDrops', row2Cy, hideDropsProgress, entry.hideDrops),
+          exportBtn,
+          importBtn,
+          copyIdBtn,
+          loadIdBtn,
         ];
         ctx.restore();
       } finally {
@@ -4020,6 +4387,14 @@
             void updatePreferences({ autoSwitchTalents: !prefsState.autoSwitchTalents });
           } else if (row.key === 'hideLowRarityDrops') {
             void updatePreferences({ hideLowRarityDrops: !prefsState.hideLowRarityDrops });
+          } else if (row.key === 'exportLoadouts') {
+            void exportLoadouts();
+          } else if (row.key === 'importLoadouts') {
+            void importLoadouts();
+          } else if (row.key === 'copyAccountId') {
+            void copyAccountId();
+          } else if (row.key === 'loadAccountId') {
+            void loadAccountId();
           }
         }
         stopAll(event);
@@ -4090,6 +4465,10 @@
         getTalentPresets: () => ({ activeSlot: presetsState.activeSlot, slots: presetsState.slots.map((s) => ({ ...s })) }),
         mutateTalentPreset: (action, slot) => mutateTalentPreset(action, Number(slot)),
         refreshTalentPresets: () => syncTalentPresets(true),
+        exportLoadouts: () => exportLoadouts(),
+        importLoadouts: (encoded) => importLoadouts(encoded),
+        copyAccountId: () => copyAccountId(),
+        loadAccountId: (raw) => loadAccountId(raw),
         getSettingsRows: () => settingsRows.map((r) => ({ ...r })),
         getTalentButtons: () => talentButtons.map((b) => ({ ...b })),
       }),

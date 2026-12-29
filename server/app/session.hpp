@@ -197,6 +197,10 @@ struct LogicalSession {
   bool ban_applied{};
   Bytes last_npc_interaction;
   std::uint32_t hel_scoreboard_handle{};
+  std::uint32_t worm_boss_handle{};
+  double last_worm_boss_health{-1.0};
+  double last_worm_boss_max_health{-1.0};
+  std::uint8_t last_worm_boss_rarity{255};
   std::map<core::AccountId, std::uint32_t> hel_score_handles;
   Bytes last_hel_scoreboard;
   std::shared_ptr<const Bytes> unique_cooldowns, last_unique_cooldowns;
@@ -506,6 +510,14 @@ class Sessions {
   [[nodiscard]] TalentPresetsState talent_presets_state(const std::string& identity) const;
   TalentPresetsState mutate_talent_preset(const std::string& identity, std::string_view action,
                                           std::uint32_t slot);
+  struct LoadoutsTransferState {
+    bool ok{true};
+    std::size_t count{};
+    std::string data;
+    std::string error;
+  };
+  [[nodiscard]] LoadoutsTransferState export_loadouts(const std::string& identity) const;
+  LoadoutsTransferState import_loadouts(const std::string& identity, std::string_view encoded);
   [[nodiscard]] bool rift_mode() const { return guests_.transient(); }
   bool join_rift(LogicalSession& state);
   bool revive_rift(LogicalSession& state);

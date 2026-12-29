@@ -9,6 +9,22 @@ bool orbiting(const EntityProfile& value) {
   return value.kind == EntityKind::petal && (value.orbit || value.web_flight);
 }
 
+bool pushable_ground_petal(const EntityProfile& value) {
+  if (value.kind != EntityKind::petal || value.orbit || value.web_flight) {
+    return false;
+  }
+  switch (value.petal) {
+    case Petal::pollen:
+    case Petal::ankh:
+    case Petal::uranium:
+    case Petal::monstera:
+    case Petal::honey:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool ground_contact(const EntityProfile& value, double now) {
   if (value.kind != EntityKind::petal || value.orbit) {
     return false;
@@ -91,14 +107,15 @@ bool InteractionRules::in_contact_index(const EntityProfile& value, bool bodies_
     return true;
   }
   return !bodies_only && value.kind != EntityKind::drop &&
-         (value.kind != EntityKind::petal || orbiting(value));
+         (value.kind != EntityKind::petal || orbiting(value) || pushable_ground_petal(value));
 }
 
 bool InteractionRules::friendly_effect(const EntityProfile& value) {
-  // Keep solids (Moon/Wax) and shared-health parts in the body grid. Ground
-  // effects query that grid alone and may redirect a hit to a segment head.
+  // Keep solids (Moon/Wax), shared-health parts, and pushable ground petals
+  // in snapshot_grid_ so every flower, petal, projectile, and mob sees them.
   return (value.kind == EntityKind::petal || value.kind == EntityKind::projectile) &&
-         !value.hostile && !value.health_owner.valid() && !solid(value);
+         !value.hostile && !value.health_owner.valid() && !solid(value) &&
+         !pushable_ground_petal(value);
 }
 
 bool InteractionRules::attacks_player_side(Source role, const EntityProfile& source) const {
@@ -339,7 +356,7 @@ InteractionRules::collider(const sim::Body& body, const EntityProfile& value) co
     return {};
   }
   const bool rigid = solid(value);
-  if (!rigid && !orbiting(value) &&
+  if (!rigid && !orbiting(value) && !pushable_ground_petal(value) &&
       !(value.kind == EntityKind::projectile && value.lifetime > 0 && !value.native_web &&
         !value.projectile_attached)) {
     return {};
@@ -349,7 +366,10 @@ InteractionRules::collider(const sim::Body& body, const EntityProfile& value) co
     return {};
   }
   const bool underground = brain ? brain->underground : value.mob == Mob::worm;
-  if (value.status.burrow_until > world_.elapsed_ || (underground && value.mob != Mob::worm)) {
+  const bool desert_centipede =
+      value.mob == Mob::centipede_desert || value.mob == Mob::centipede_desert_body;
+  if (value.status.burrow_until > world_.elapsed_ ||
+      (underground && value.mob != Mob::worm && !desert_centipede)) {
     return {};
   }
   const bool fixed =
@@ -357,7 +377,7 @@ InteractionRules::collider(const sim::Body& body, const EntityProfile& value) co
       (rigid &&
        ((value.map_object != MapObjectKind::none && value.map_object != MapObjectKind::trader) ||
         value.mob == Mob::ant_hole || value.mob == Mob::rock || value.mob == Mob::cactus ||
-        value.mob == Mob::sponge ||
+        value.mob == Mob::sponge || value.mob == Mob::worm_guts ||
         (value.kind == EntityKind::mob &&
          world_.behavior(value.mob).mechanic("immovable", 0) != 0) ||
         // LOCAL: only Super+ surfaced Worms keep infinite mass
@@ -394,6 +414,19 @@ std::optional<InteractionRules::Response> InteractionRules::classify_collision(
   }
   if (worm_cross_layer) {
     return Response::separate;
+  }
+  const bool a_ground = pushable_ground_petal(a);
+  const bool b_ground = pushable_ground_petal(b);
+  if (a_ground || b_ground) {
+    if (a_ground && b_ground) {
+      return Response::ignore;
+    }
+    const auto& other = a_ground ? b : a;
+    if (other.kind == EntityKind::drop || other.kind == EntityKind::npc ||
+        (other.kind == EntityKind::mob && other.mob == Mob::sandstorm)) {
+      return Response::ignore;
+    }
+    return Response::impulse;
   }
   const auto team_a = a.corrupted_digger && a.digger_owner.valid() ? a.digger_owner : a.owner;
   const auto team_b = b.corrupted_digger && b.digger_owner.valid() ? b.digger_owner : b.owner;

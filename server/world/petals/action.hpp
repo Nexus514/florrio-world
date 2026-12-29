@@ -161,6 +161,7 @@ struct PetalOwnerContext {
   double scale{1};
   const sim::PlayerRecord* player{};
   double self_healing{1}, ally_healing{1};
+  double reach_offset{};
 };
 
 struct WorldInstance::SupportAction {
@@ -174,7 +175,7 @@ struct WorldInstance::SupportAction {
   double dt;
 
   double activation_seconds() const { return rules ? rules->activation_seconds.value_or(0) : 0; }
-  double search_radius() const { return behavior.param("searchRadius", 220) * owner.scale; }
+  double search_radius() const { return behavior.param("searchRadius", 220) + owner.reach_offset; }
   void advance(core::Vec2 target) const {
     body.position = advance_scaled_orbit(body.position, target, value.orbit_velocity, dt, owner.scale);
   }

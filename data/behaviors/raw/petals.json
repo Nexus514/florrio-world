@@ -1489,7 +1489,7 @@
     "activation": "always",
     "params": {
       "poisonPerSecond": 450,
-      "radius": 750,
+      "radius": 1500,
       "tickSeconds": 1,
       "poisonPerSecondByRarity": {
         "common": 50,

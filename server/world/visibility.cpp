@@ -76,12 +76,19 @@ std::optional<WorldEntityView> WorldInstance::view(core::EntityId id) const {
       value->status.heal_reduction_until > elapsed_ &&
       (!value->status.healing_debuffs.empty() || value->status.heal_reduction > 0);
   const auto pstats = player ? std::optional<PlayerStats>{player_stats(body->life)} : std::nullopt;
+  const bool worm_poisoned =
+      worm_poison_dps_ > 0 && value->kind == EntityKind::player && value->health > 0 &&
+      value->status.burrow_until <= elapsed_ &&
+      elapsed_ + 1e-9 >= value->status.invulnerable_until;
   PlayerStatusBars status_bars{};
   if (value->kind == EntityKind::player) {
     if (value->status.poisoned(elapsed_)) {
       status_bars.poison_remaining = std::max(0.0, value->status.poison_until - elapsed_);
       status_bars.poison_duration =
           std::max(value->status.poison_duration, status_bars.poison_remaining);
+    } else if (worm_poisoned) {
+      status_bars.poison_remaining = 1.0;
+      status_bars.poison_duration = 1.0;
     }
     if (value->status.armor_debuff > 0 && value->status.armor_debuff_until > elapsed_) {
       status_bars.armor_debuff = value->status.armor_debuff;
@@ -154,7 +161,7 @@ std::optional<WorldEntityView> WorldInstance::view(core::EntityId id) const {
       source,
       value->status.shield,
       value->native_web,
-      static_cast<std::uint16_t>((value->status.poisoned(elapsed_) ? 1 : 0) |
+      static_cast<std::uint16_t>(((value->status.poisoned(elapsed_) || worm_poisoned) ? 1 : 0) |
                                  (dandelion_effect ? 2 : 0) |
                                  (bandage_effect ? 20 : 0) |
                                  (underground ? 8 : 0) | (invulnerable ? 32 : 0)),
@@ -239,6 +246,18 @@ WorldInstance::petal_slot_status(core::LifeId life) const {
   if (const auto* player = players_.find_life(life)) {
     if (const auto locked = locked_bandage_slot(player->account)) {
       status[*locked].locked = true;
+    }
+    if (player->phase == sim::PlayerPhase::alive) {
+      const auto primary_slots =
+          std::min<std::size_t>(talent_stats(player->account).slots, active_loadout_slots);
+      for (const auto i : petal_indices(life)) {
+        const auto& slot = petal_slots_[i];
+        const auto shown = slot.mimic ? Petal::mimic : slot.kind;
+        if (slot.loadout_slot < primary_slots &&
+            (shown == Petal::corruption || shown == Petal::splitter)) {
+          status[slot.loadout_slot].locked = true;
+        }
+      }
     }
   }
   // LOCAL: stackable psionic disabled slots

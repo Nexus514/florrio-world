@@ -667,7 +667,8 @@ void WorldInstance::refresh_web_slow(const TickTasks& tasks) {
       }
       if (target->kind == EntityKind::mob) {
         const auto& rules = behavior(target->mob);
-        if (rules.mechanic("immuneMobEffects", 0) != 0 ||
+        if (mob_underground(other->id) ||
+            rules.mechanic("immuneMobEffects", 0) != 0 ||
             rules.defends(MobDefenseKind::immune_web)) {
           continue;
         }

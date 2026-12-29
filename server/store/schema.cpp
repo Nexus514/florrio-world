@@ -320,12 +320,12 @@ constexpr const char* migrations[] = {
     "ban_until INTEGER NOT NULL CHECK(typeof(ban_until)='integer' AND ban_until>=0),"
     "version INTEGER NOT NULL CHECK(typeof(version)='integer' AND version>0));",
     // Version 33: retain the previous population targets as editable defaults.
-    "ALTER TABLE world_settings ADD COLUMN area_per_mob INTEGER NOT NULL DEFAULT 1000000 "
+    "ALTER TABLE world_settings ADD COLUMN area_per_mob INTEGER NOT NULL DEFAULT 400000 "
     "CHECK(typeof(area_per_mob)='integer' AND area_per_mob BETWEEN 1 AND 4294967295);"
     "CREATE TABLE spawn_area_overrides("
     "map_id TEXT PRIMARY KEY CHECK(length(map_id) BETWEEN 1 AND 64),"
     "area_per_mob INTEGER NOT NULL CHECK(typeof(area_per_mob)='integer' AND area_per_mob BETWEEN 1 AND 4294967295));"
-    "INSERT INTO spawn_area_overrides VALUES('garden',1100000),('jungle',1050000),('pyramid',700000);",
+    "INSERT INTO spawn_area_overrides VALUES('garden',440000),('jungle',420000),('pyramid',280000);",
 
     // Version 34: Stars and once-per-UTC+8-day login gifts.
     "ALTER TABLE profiles ADD COLUMN stars INTEGER NOT NULL DEFAULT 0 "
@@ -467,7 +467,7 @@ constexpr const char* migrations[] = {
     "CHECK(typeof(forge_max_seconds)='integer' AND forge_max_seconds BETWEEN forge_min_seconds AND 4294967295),"
     "super_spawn_cooldown_seconds INTEGER NOT NULL DEFAULT 900 "
     "CHECK(typeof(super_spawn_cooldown_seconds)='integer' AND super_spawn_cooldown_seconds BETWEEN 0 AND 4294967295),"
-    "area_per_mob INTEGER NOT NULL DEFAULT 1000000 "
+    "area_per_mob INTEGER NOT NULL DEFAULT 400000 "
     "CHECK(typeof(area_per_mob)='integer' AND area_per_mob BETWEEN 1 AND 4294967295),"
     "daily_login_stars INTEGER NOT NULL DEFAULT 0 "
     "CHECK(typeof(daily_login_stars)='integer' AND daily_login_stars BETWEEN 0 AND 4294967295),"

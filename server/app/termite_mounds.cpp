@@ -203,4 +203,134 @@ void WorldRouter::update_termite_mounds() {
   }
 }
 
+// LOCAL: worm swallow interior map
+WorldRouter::WormInterior* WorldRouter::open_worm_interior(
+    world::WorldInstance& source, core::EntityId worm_id) {
+  if (const auto existing = worm_interiors_.find(worm_id); existing != worm_interiors_.end()) {
+    return existing->second.closed ? nullptr : &existing->second;
+  }
+  if (!worm_map_) return nullptr;
+  const auto* worm = source.profile(worm_id);
+  const auto* body = std::as_const(source).bodies().find(worm_id);
+  if (!worm || !body || worm->mob != world::Mob::worm || worm->health <= 0 ||
+      worm->rarity < world::Rarity::super) {
+    return nullptr;
+  }
+  const auto id = core::WorldInstanceId(next_instance_++);
+  auto instance = std::make_unique<world::WorldInstance>(
+      id, worm_map_, seed_source_ ? seed_source_() : id.value(), catalog_);
+  instance->share_spawn_settings(primary_);
+  if (initializer_) initializer_(*instance);
+  if (!instance->populate_worm_interior(worm->rarity, worm->health, worm->max_health,
+                                        worm->damage * 0.5)) {
+    return nullptr;
+  }
+  const auto route = "worm-" + std::to_string(source.id().value()) + "-" +
+                     std::to_string(worm_id.slot) + "-" + std::to_string(worm_id.generation);
+  auto* interior = instance.get();
+  owned_.emplace(route, std::move(instance));
+  worlds_.emplace(route, interior);
+  // Reuse mound_sources_ so abandon/disconnect/death respawn return players to source.
+  mound_sources_.emplace(interior, &source);
+  WormInterior encounter;
+  encounter.source = &source;
+  encounter.interior = interior;
+  encounter.worm = worm_id;
+  encounter.last_position = body->position;
+  encounter.route = route;
+  return &worm_interiors_.emplace(worm_id, std::move(encounter)).first->second;
+}
+
+void WorldRouter::update_worms() {
+  std::vector<std::pair<world::WorldInstance*, world::WorldInstance::WormSwallow>> swallows;
+  for (const auto& [route, instance] : worlds_) {
+    (void)route;
+    auto drained = instance->take_worm_swallows();
+    for (const auto& swallow : drained) {
+      swallows.emplace_back(instance, swallow);
+    }
+  }
+  for (const auto& [source, swallow] : swallows) {
+    if (world_for(swallow.account) != source || active_transfers_.contains(swallow.account)) {
+      continue;
+    }
+    auto* encounter = open_worm_interior(*source, swallow.worm);
+    if (!encounter) continue;
+    const auto preferred = encounter->interior->worm_interior_landing(swallow.account);
+    if (!preferred) continue;
+    (void)transfer_to(swallow.account, swallow.connection, swallow.life, encounter->route,
+                      "", "", preferred, true, true);
+  }
+  for (auto& [id, encounter] : worm_interiors_) {
+    (void)id;
+    if (encounter.finished) continue;
+    std::map<core::AccountId, double> deltas;
+    const double lost = encounter.interior->take_worm_guts_damage(deltas);
+    if (lost > 0 || !deltas.empty()) {
+      encounter.source->apply_worm_guts_damage(encounter.worm, lost, deltas);
+    }
+    const auto* worm = encounter.source->profile(encounter.worm);
+    const auto* wbody = std::as_const(*encounter.source).bodies().find(encounter.worm);
+    if (wbody) encounter.last_position = wbody->position;
+    if (!worm || !wbody || worm->mob != world::Mob::worm || worm->health <= 0) {
+      encounter.closed = true;
+    } else if (!encounter.closed) {
+      encounter.interior->sync_worm_guts_health(worm->health);
+    }
+    if (!encounter.closed) continue;
+    std::vector<core::AccountId> disconnected_inside;
+    struct ReturnCandidate {
+      core::AccountId account;
+      core::ConnectionId connection;
+      core::LifeId life;
+    };
+    std::vector<ReturnCandidate> return_candidates;
+    for (const auto& [account, player] : encounter.interior->players().present()) {
+      if (world_for(account) != encounter.interior) continue;
+      if (!player.controller.valid()) {
+        disconnected_inside.push_back(account);
+        continue;
+      }
+      if (player.phase != sim::PlayerPhase::alive || active_transfers_.contains(account)) {
+        continue;
+      }
+      return_candidates.push_back({account, player.controller, player.life});
+    }
+    for (const auto account : disconnected_inside) {
+      (void)abandon_termite_mound(account);
+    }
+    if (!return_candidates.empty() && encounter.source->elapsed() >= encounter.next_return_at) {
+      bool any_return_blocked{};
+      for (const auto& candidate : return_candidates) {
+        auto op = transfer_to(candidate.account, candidate.connection, candidate.life,
+                              encounter.source->map().map_id(), "", "",
+                              encounter.last_position, true, true);
+        if (!op.committed()) {
+          op = transfer_to(candidate.account, candidate.connection, candidate.life,
+                           encounter.source->map().map_id(), "", "",
+                           std::nullopt, true, true);
+        }
+        if (!op.committed()) any_return_blocked = true;
+      }
+      if (any_return_blocked) {
+        encounter.next_return_at = encounter.source->elapsed() + 0.5;
+      }
+    }
+    bool waiting{};
+    for (const auto& [account, player] : encounter.interior->players().present()) {
+      if (world_for(account) == encounter.interior) {
+        waiting = true;
+        break;
+      }
+    }
+    if (!waiting) {
+      for (const auto& entity : encounter.interior->visible_entities()) {
+        encounter.interior->erase_entity(entity.id);
+      }
+      worlds_.erase(encounter.route);
+      encounter.finished = true;
+    }
+  }
+}
+
 }  // namespace florr::app

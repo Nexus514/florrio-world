@@ -1260,7 +1260,7 @@ tr.selected:hover {
 }
 
 .inventory:empty::after {
-  content: '暂无花瓣';
+  content: 'No petals';
   color: var(--muted);
   padding: 12px 0;
   grid-column: 1 / -1;

@@ -207,6 +207,19 @@ void clear_entity_cache(LogicalSession& state) {
   state.last_hel_scoreboard.clear();
   state.last_rift_time_left.reset();
   state.last_split_handles.clear();
+  state.last_worm_boss_health = -1.0;
+  state.last_worm_boss_max_health = -1.0;
+  state.last_worm_boss_rarity = 255;
+}
+
+void clear_worm_boss_bar(LogicalSession& state, std::vector<std::uint32_t>& deleted) {
+  if (state.worm_boss_handle) {
+    deleted.push_back(state.worm_boss_handle);
+    state.worm_boss_handle = 0;
+  }
+  state.last_worm_boss_health = -1.0;
+  state.last_worm_boss_max_health = -1.0;
+  state.last_worm_boss_rarity = 255;
 }
 
 void clear_hel_scoreboard(LogicalSession& state, std::vector<std::uint32_t>& deleted) {
@@ -220,6 +233,7 @@ void clear_hel_scoreboard(LogicalSession& state, std::vector<std::uint32_t>& del
 
 void collect_region_deletions(LogicalSession& state, std::vector<std::uint32_t>& deleted) {
   clear_hel_scoreboard(state, deleted);
+  clear_worm_boss_bar(state, deleted);
   deleted.insert(deleted.end(), state.portal_handles.begin(), state.portal_handles.end());
   state.portal_handles.clear();
   for (const auto& [entity, handle] : state.wire_handles) {
@@ -239,6 +253,58 @@ std::uint32_t next_player_handle(std::uint32_t handle) {
 }
 
 namespace {
+void append_worm_boss_bar(LogicalSession& state,
+                          const std::vector<const world::WorldEntityView*>& entities,
+                          std::vector<Bytes>& records, std::vector<std::uint32_t>& deleted,
+                          bool force = false) {
+  const auto world = published_world(state);
+  if (!world || world->map().map_id() != "worm") {
+    clear_worm_boss_bar(state, deleted);
+    return;
+  }
+  const world::WorldEntityView* gut = nullptr;
+  for (const auto* entity : entities) {
+    if (entity->kind == world::EntityKind::mob && entity->mob == world::Mob::worm_guts &&
+        entity->health > 0) {
+      gut = entity;
+      break;
+    }
+  }
+  if (!gut) {
+    clear_worm_boss_bar(state, deleted);
+    return;
+  }
+  const auto rarity = static_cast<std::uint8_t>(world::client_rarity(gut->rarity));
+  const bool created = !state.worm_boss_handle;
+  if (created) {
+    state.worm_boss_handle = state.allocate_handle();
+  }
+  // Native client f2242 draws the top boss bar from Mob::worm (type 68) with
+  // health_flags == 0 (no per-entity bar/label, boss bar enabled) and ignores
+  // radius/position; keep this proxy off-screen at radius 0 so nothing renders.
+  if (created || force) {
+    const wire::BasicEntity proxy{state.worm_boss_handle, -100000.0f, -100000.0f, 0.0f, 0, "", 0};
+    records.push_back(wire::full_transform_entity(proxy, region_handle, false));
+    records.push_back(wire::entity_render_style_delta(state.worm_boss_handle, 0));
+    records.push_back(wire::mob_appearance_delta(
+        state.worm_boss_handle, world::client_mob(world::Mob::worm), rarity, 0));
+    records.push_back(
+        wire::health_delta(state.worm_boss_handle, gut->health, gut->max_health, 0, 0));
+  } else if (state.last_worm_boss_rarity != rarity) {
+    records.push_back(wire::mob_appearance_delta(
+        state.worm_boss_handle, world::client_mob(world::Mob::worm), rarity, 0));
+    records.push_back(
+        wire::health_delta(state.worm_boss_handle, gut->health, gut->max_health, 0, 0));
+  } else if (state.last_worm_boss_health != gut->health ||
+             state.last_worm_boss_max_health != gut->max_health) {
+    records.push_back(
+        wire::health_delta(state.worm_boss_handle, gut->health, gut->max_health, 0, 0));
+  }
+  state.last_worm_boss_health = gut->health;
+  state.last_worm_boss_max_health = gut->max_health;
+  state.last_worm_boss_rarity = rarity;
+}
+
 void append_hel_scoreboard(LogicalSession& state, std::vector<Bytes>& records,
                           std::vector<std::uint32_t>& deleted, bool force = false) {
   const auto world = published_world(state);
@@ -675,8 +741,11 @@ std::uint8_t projected_health_flags(const world::WorldEntityView& entity) {
   if (entity.kind != world::EntityKind::mob && entity.kind != world::EntityKind::npc) {
     return 0;
   }
-  // Ocean-2 seq6524: head flags2, bodies flags4. Native mask2 enables bars/labels.
-  return entity.mob == world::Mob::leech_body ? 4 : 2;
+  // Ocean-2 seq6524: head flags2, bodies flags4. Native mask2 enables bars/labels,
+  // and mask4 (verified in client.wasm f2242) suppresses the top boss bar.
+  // Worm Guts use flags4 so neither the per-entity bar/label nor a "Worm guts"
+  // boss bar appears; append_worm_boss_bar projects a "Worm" proxy boss bar instead.
+  return (entity.mob == world::Mob::leech_body || entity.mob == world::Mob::worm_guts) ? 4 : 2;
 }
 
 wire::BasicEntity project_transform(std::uint32_t handle, const world::WorldEntityView& entity) {
@@ -793,7 +862,8 @@ std::vector<Bytes> world_entity_records(LogicalSession& state, const world::Worl
       if (entity.kind == Kind::mob && world::has_shooter_specials(entity.mob)) {
         append_petal_owner(state, handle, entity, records);
       }
-      if (entity.mob != world::Mob::leech_body && entity.mob_state) {
+      if (entity.mob != world::Mob::leech_body && entity.mob != world::Mob::worm_guts &&
+          entity.mob_state) {
         records.push_back(wire::mob_state_delta(handle, entity.mob_state));
       }
       if (entity.projectile_attached) {
@@ -994,6 +1064,7 @@ std::vector<Bytes> world_baseline_records(LogicalSession& state, PhaseDurations&
   append_petal_slots(state, records);
   append_npc_interaction(state, records, true);
   append_hel_scoreboard(state, records, state.pending_deletions, true);
+  append_worm_boss_bar(state, entities, records, state.pending_deletions, true);
   if (const auto* body = world->bodies().find(player->body)) {
     state.entity_x = static_cast<float>(body->position.x);
     state.entity_y = static_cast<float>(body->position.y);
@@ -1150,7 +1221,7 @@ std::vector<Bytes> world_delta_records(LogicalSession& state, PhaseDurations& ph
       append_player_status_labels(records, handle, entity, last);
     }
     if (entity.kind == world::EntityKind::mob && entity.mob != world::Mob::leech_body &&
-        last->mob_state != entity.mob_state) {
+        entity.mob != world::Mob::worm_guts && last->mob_state != entity.mob_state) {
       records.push_back(wire::mob_state_delta(handle, entity.mob_state));
     }
     if (entity.kind == world::EntityKind::mob && last->mob_flags != entity.mob_flags) {
@@ -1336,6 +1407,7 @@ std::vector<Bytes> world_delta_records(LogicalSession& state, PhaseDurations& ph
     }
   }
   append_hel_scoreboard(state, records, deleted);
+  append_worm_boss_bar(state, entities, records, deleted);
   if (deleted.empty() && records.empty()) {
     return {};
   }

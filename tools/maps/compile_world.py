@@ -194,6 +194,16 @@ def compile_runtime(map_id, result, compiler, source_path):
                 if typed["type"] == "collision" or layer.get("name") in {"collision", "collisions"}:
                     if len(typed["points"]) >= 3:
                         collision.append(typed["points"])
+                elif solid and typed["shape"]["kind"] == "tile":
+                    shape = typed["shape"]
+                    if tile_properties[(shape["firstgid"], shape["localId"])].get("covers_everything") is not True:
+                        for col_shape in shape.get("tileCollision", []):
+                            points = polygon(col_shape)
+                            if len(points) >= 3:
+                                collision.append(points)
+                            elif points:
+                                unknowns.append({"id": typed["id"],
+                                                 "uncompiledCollisionShape": col_shape["kind"]})
             visit(layer.get("layers", []), layer["id"], solid)
 
     visit(result["layers"])

@@ -251,7 +251,7 @@ void map_contract() {
   check(map.map_id() == "garden", "compiled map identity");
   check(map.width() == 121 && map.height() == 121 && map.tile_size() == 512,
         "Garden grid is 121x121 at 512 units per tile");
-  check(map.collision_shapes().size() == 3345,
+  check(map.collision_shapes().size() == 3350,
         "compiled Garden keeps every tile-object collision polygon");
   check(map.spawn_areas().size() == 41, "all Garden spawn_polygons are retained");
   check(map.checkpoints().size() == 20, "Garden checkpoints are retained");
